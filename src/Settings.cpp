@@ -23,6 +23,8 @@ void Settings::Load()
     }
 
     enabled = ini.GetBoolValue("General", "bEnabled", enabled);
+    syncSneak = ini.GetBoolValue("General", "bSyncSneak", syncSneak);
+    syncWeaponDraw = ini.GetBoolValue("General", "bSyncWeaponDraw", syncWeaponDraw);
     debugLogging = ini.GetBoolValue("General", "bDebugLogging", debugLogging);
     updateIntervalSeconds = static_cast<float>(
         std::clamp(ini.GetDoubleValue("General", "fUpdateIntervalSeconds", updateIntervalSeconds), 0.05, 2.0));

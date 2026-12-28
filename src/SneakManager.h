@@ -16,6 +16,8 @@ private:
     {
         bool desiredSneak = false;
         bool lastAppliedSneak = false;
+        bool desiredWeaponDrawn = false;
+        bool lastAppliedWeaponDrawn = false;
         bool initialized = false;
         std::chrono::steady_clock::time_point lastCheck{};
     };

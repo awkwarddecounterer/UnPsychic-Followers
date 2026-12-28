@@ -8,7 +8,9 @@ public:
     void Load();
 
     bool enabled = true;
-    bool useEngineDetection = true;
+    bool syncSneak = true;
+    bool syncWeaponDraw = true;
+    bool useEngineDetection = false;
     bool requireLineOfSight = true;
     bool requireViewCone = true;
     bool syncOnCombat = true;

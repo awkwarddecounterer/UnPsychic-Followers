@@ -115,8 +115,10 @@ bool SneakManager::CanFollowerDetectPlayer(RE::Actor* a_follower, RE::PlayerChar
         auto& prev = lastLog[a_follower->GetFormID()];
         if (now - prev >= std::chrono::seconds(1)) {
             prev = now;
+            const bool pDrawn = a_player->AsActorState() ? a_player->AsActorState()->IsWeaponDrawn() : false;
+            const bool fDrawn = a_follower->AsActorState() ? a_follower->AsActorState()->IsWeaponDrawn() : false;
             logger::info(
-                "[DBG] {:08X} ({}) dist={:.1f} inCone={} hasLOS={} combat={} => detected={} pSneak={} fSneak={}",
+                "[DBG] {:08X} ({}) dist={:.1f} inCone={} hasLOS={} combat={} => detected={} pSneak={} fSneak={} pDrawn={} fDrawn={}",
                 a_follower->GetFormID(),
                 a_follower->GetDisplayFullName(),
                 distance,
@@ -125,7 +127,9 @@ bool SneakManager::CanFollowerDetectPlayer(RE::Actor* a_follower, RE::PlayerChar
                 inCombat,
                 detected,
                 a_player->IsSneaking(),
-                a_follower->IsSneaking());
+                a_follower->IsSneaking(),
+                pDrawn,
+                fDrawn);
         }
     }
 
@@ -149,13 +153,17 @@ void SneakManager::HandleCharacterUpdate(RE::Character* a_actor, float a_delta)
 
     const auto formID = a_actor->GetFormID();
     const bool playerSneaking = player->IsSneaking();
+    const bool playerWeaponDrawn = player->AsActorState() ? player->AsActorState()->IsWeaponDrawn() : false;
+    const bool followerWeaponDrawn = a_actor->AsActorState() ? a_actor->AsActorState()->IsWeaponDrawn() : false;
     const auto now = std::chrono::steady_clock::now();
     const auto checkInterval = std::chrono::milliseconds(
         static_cast<std::int64_t>(std::max(50.0f, settings->updateIntervalSeconds * 1000.0f)));
 
     bool shouldCheck = false;
     bool desiredSneak = false;
-    bool prevApplied = false;
+    bool prevAppliedSneak = false;
+    bool desiredWeaponDrawn = false;
+    bool prevAppliedWeaponDrawn = false;
     bool wasInitialized = false;
 
     {
@@ -166,7 +174,9 @@ void SneakManager::HandleCharacterUpdate(RE::Character* a_actor, float a_delta)
             st.lastCheck = now;
         }
         desiredSneak = st.desiredSneak;
-        prevApplied = st.lastAppliedSneak;
+        prevAppliedSneak = st.lastAppliedSneak;
+        desiredWeaponDrawn = st.desiredWeaponDrawn;
+        prevAppliedWeaponDrawn = st.lastAppliedWeaponDrawn;
         wasInitialized = st.initialized;
     }
 
@@ -177,40 +187,44 @@ void SneakManager::HandleCharacterUpdate(RE::Character* a_actor, float a_delta)
         if (!st.initialized) {
             st.desiredSneak = detected ? playerSneaking : a_actor->IsSneaking();
             st.lastAppliedSneak = st.desiredSneak;
+            st.desiredWeaponDrawn = detected ? playerWeaponDrawn : followerWeaponDrawn;
+            st.lastAppliedWeaponDrawn = st.desiredWeaponDrawn;
             st.initialized = true;
             wasInitialized = true;
         } else if (detected) {
             st.desiredSneak = playerSneaking;
+            st.desiredWeaponDrawn = playerWeaponDrawn;
         }
         desiredSneak = st.desiredSneak;
+        desiredWeaponDrawn = st.desiredWeaponDrawn;
     }
 
-    const bool suppressTeammateMirror = wasInitialized && !desiredSneak && playerSneaking;
-    const bool forceKeepSneaking = wasInitialized && desiredSneak && !playerSneaking;
+    const bool suppressSneakMirror = settings->syncSneak && wasInitialized && !desiredSneak && playerSneaking;
+    const bool suppressWeaponMirror =
+        settings->syncWeaponDraw && wasInitialized && (desiredWeaponDrawn != playerWeaponDrawn);
+    const bool suppressTeammateMirror = suppressSneakMirror || suppressWeaponMirror;
+    const bool forceKeepSneaking = settings->syncSneak && wasInitialized && desiredSneak && !playerSneaking;
 
     if (auto* state = a_actor->AsActorState()) {
-        if (forceKeepSneaking) {
-            state->actorState2.forceSneak = 1;
-        } else {
-            state->actorState2.forceSneak = 0;
-        }
+        state->actorState2.forceSneak = forceKeepSneaking ? 1 : 0;
     }
 
     {
         // Only suppress kPlayerTeammate for the exact duration of Character::Update
-        // when the player is sneaking undetected behind a standing follower.
-        // Dialogue, trading, crime, and external mods always see kPlayerTeammate=true.
+        // when the player's stance or weapon-draw state differs from what an
+        // undetected follower remembers. Dialogue, trading, crime, and other mods
+        // always see kPlayerTeammate=true.
         ScopedTeammateSuppress guard(a_actor, suppressTeammateMirror);
         _origUpdate(a_actor, a_delta);
     }
 
-    if (suppressTeammateMirror && a_actor->IsSneaking()) {
+    if (suppressSneakMirror && a_actor->IsSneaking()) {
         if (auto* state = a_actor->AsActorState()) {
             state->actorState1.sneaking = 0;
         }
     }
 
-    if (wasInitialized && prevApplied != desiredSneak) {
+    if (settings->syncSneak && wasInitialized && prevAppliedSneak != desiredSneak) {
         a_actor->NotifyAnimationGraph(desiredSneak ? "SneakStart"sv : "SneakStop"sv);
         {
             std::scoped_lock lock(_mutex);
@@ -218,13 +232,30 @@ void SneakManager::HandleCharacterUpdate(RE::Character* a_actor, float a_delta)
         }
         if (settings->debugLogging) {
             logger::info(
-                "Transition {:08X} ({}) -> desiredSneak={} (pSneak={}, suppress={}, force={})",
+                "Sneak transition {:08X} ({}) -> desiredSneak={} (pSneak={}, suppress={}, force={})",
                 formID,
                 a_actor->GetDisplayFullName(),
                 desiredSneak,
                 playerSneaking,
-                suppressTeammateMirror,
+                suppressSneakMirror,
                 forceKeepSneaking);
+        }
+    }
+
+    if (settings->syncWeaponDraw && wasInitialized && prevAppliedWeaponDrawn != desiredWeaponDrawn) {
+        a_actor->DrawWeaponMagicHands(desiredWeaponDrawn);
+        {
+            std::scoped_lock lock(_mutex);
+            _states[formID].lastAppliedWeaponDrawn = desiredWeaponDrawn;
+        }
+        if (settings->debugLogging) {
+            logger::info(
+                "Weapon transition {:08X} ({}) -> desiredWeaponDrawn={} (pDrawn={}, suppress={})",
+                formID,
+                a_actor->GetDisplayFullName(),
+                desiredWeaponDrawn,
+                playerWeaponDrawn,
+                suppressWeaponMirror);
         }
     }
 }
