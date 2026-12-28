@@ -25,9 +25,13 @@ private:
     SneakManager() = default;
 
     void HandleCharacterUpdate(RE::Character* a_actor, float a_delta);
+    bool ShouldBlockWeaponDraw(RE::Character* a_actor, bool a_draw);
+
     static void CharacterUpdateHook(RE::Character* a_this, float a_delta);
+    static void DrawWeaponMagicHandsHook(RE::Character* a_this, bool a_draw);
 
     static inline REL::Relocation<decltype(&CharacterUpdateHook)> _origUpdate;
+    static inline REL::Relocation<decltype(&DrawWeaponMagicHandsHook)> _origDrawWeaponMagicHands;
 
     mutable std::mutex _mutex;
     std::unordered_map<RE::FormID, FollowerState> _states;

@@ -60,6 +60,14 @@ namespace
         ScopedTeammateSuppress(const ScopedTeammateSuppress&) = delete;
         ScopedTeammateSuppress& operator=(const ScopedTeammateSuppress&) = delete;
     };
+    thread_local bool t_allowDrawWeapon = false;
+
+    struct ScopedAllowDrawWeapon
+    {
+        bool prev = false;
+        ScopedAllowDrawWeapon() : prev(t_allowDrawWeapon) { t_allowDrawWeapon = true; }
+        ~ScopedAllowDrawWeapon() { t_allowDrawWeapon = prev; }
+    };
 }
 
 SneakManager* SneakManager::GetSingleton()
@@ -72,7 +80,8 @@ void SneakManager::InstallHooks()
 {
     REL::Relocation<std::uintptr_t> vtbl{ RE::VTABLE_Character[0] };
     _origUpdate = vtbl.write_vfunc(0x0AD, CharacterUpdateHook);
-    logger::info("Installed Character::Update vfunc hook (0x0AD).");
+    _origDrawWeaponMagicHands = vtbl.write_vfunc(0x0A6, DrawWeaponMagicHandsHook);
+    logger::info("Installed Character hooks: Update (0x0AD), DrawWeaponMagicHands (0x0A6).");
 }
 
 void SneakManager::Reset()
@@ -243,7 +252,10 @@ void SneakManager::HandleCharacterUpdate(RE::Character* a_actor, float a_delta)
     }
 
     if (settings->syncWeaponDraw && wasInitialized && prevAppliedWeaponDrawn != desiredWeaponDrawn) {
-        a_actor->DrawWeaponMagicHands(desiredWeaponDrawn);
+        {
+            ScopedAllowDrawWeapon allow;
+            a_actor->DrawWeaponMagicHands(desiredWeaponDrawn);
+        }
         {
             std::scoped_lock lock(_mutex);
             _states[formID].lastAppliedWeaponDrawn = desiredWeaponDrawn;
@@ -260,7 +272,70 @@ void SneakManager::HandleCharacterUpdate(RE::Character* a_actor, float a_delta)
     }
 }
 
+bool SneakManager::ShouldBlockWeaponDraw(RE::Character* a_actor, bool a_draw)
+{
+    const auto* settings = Settings::GetSingleton();
+    if (!settings->enabled || !settings->syncWeaponDraw || !a_actor || a_actor->IsDead() || a_actor->IsDisabled() ||
+        !a_actor->Is3DLoaded() || !a_actor->IsPlayerTeammate()) {
+        return false;
+    }
+
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    if (!player || a_actor == player || !player->Is3DLoaded()) {
+        return false;
+    }
+
+    if (settings->syncOnCombat && a_actor->IsInCombat()) {
+        return false;
+    }
+
+    const bool detected = CanFollowerDetectPlayer(a_actor, player);
+    const auto formID = a_actor->GetFormID();
+    const bool followerWeaponDrawn = a_actor->AsActorState() ? a_actor->AsActorState()->IsWeaponDrawn() : false;
+
+    bool block = false;
+    bool desired = followerWeaponDrawn;
+    {
+        std::scoped_lock lock(_mutex);
+        auto& st = _states[formID];
+        if (!st.initialized) {
+            st.desiredSneak = detected ? player->IsSneaking() : a_actor->IsSneaking();
+            st.lastAppliedSneak = st.desiredSneak;
+            st.desiredWeaponDrawn = detected ? a_draw : followerWeaponDrawn;
+            st.lastAppliedWeaponDrawn = st.desiredWeaponDrawn;
+            st.initialized = true;
+        } else if (detected) {
+            st.desiredWeaponDrawn = a_draw;
+            st.lastAppliedWeaponDrawn = a_draw;
+        }
+
+        desired = st.desiredWeaponDrawn;
+        if (!detected && a_draw != st.desiredWeaponDrawn) {
+            block = true;
+        }
+    }
+
+    if (settings->debugLogging && block) {
+        logger::info(
+            "Blocked weapon draw {:08X} ({}) requested={} desired={} (undetected)",
+            formID,
+            a_actor->GetDisplayFullName(),
+            a_draw,
+            desired);
+    }
+
+    return block;
+}
+
 void SneakManager::CharacterUpdateHook(RE::Character* a_this, float a_delta)
 {
     GetSingleton()->HandleCharacterUpdate(a_this, a_delta);
+}
+
+void SneakManager::DrawWeaponMagicHandsHook(RE::Character* a_this, bool a_draw)
+{
+    if (!t_allowDrawWeapon && GetSingleton()->ShouldBlockWeaponDraw(a_this, a_draw)) {
+        return;
+    }
+    _origDrawWeaponMagicHands(a_this, a_draw);
 }
