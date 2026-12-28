@@ -68,34 +68,51 @@ bool SneakManager::CanFollowerDetectPlayer(RE::Actor* a_follower, RE::PlayerChar
         return false;
     }
 
-    if (settings->syncOnCombat && a_follower->IsInCombat()) {
-        return true;
-    }
-
+    const bool inCombat = settings->syncOnCombat && a_follower->IsInCombat();
     const float distance = a_follower->GetPosition().GetDistance(a_player->GetPosition());
-    if (distance > settings->maxDetectionDistance) {
-        return false;
-    }
+    const bool inDist = distance <= settings->maxDetectionDistance;
+    const bool inCone = !settings->requireViewCone ||
+                        IsWithinViewCone(a_follower, a_player, settings->maxViewAngleDegrees);
 
-    if (settings->requireViewCone && !IsWithinViewCone(a_follower, a_player, settings->maxViewAngleDegrees)) {
-        return false;
-    }
-
+    bool hasLOS = true;
     if (settings->requireLineOfSight) {
         bool arg2 = false;
-        if (!a_follower->HasLineOfSight(a_player, arg2)) {
-            return false;
-        }
+        hasLOS = a_follower->HasLineOfSight(a_player, arg2);
     }
 
+    std::int32_t detectionLevel = 0;
+    bool engineDetected = true;
     if (settings->useEngineDetection) {
-        const std::int32_t detectionLevel = a_follower->RequestDetectionLevel(a_player);
-        if (detectionLevel < settings->minDetectionLevel) {
-            return false;
+        detectionLevel = a_follower->RequestDetectionLevel(a_player);
+        engineDetected = detectionLevel >= settings->minDetectionLevel;
+    }
+
+    const bool detected = inCombat || (inDist && inCone && hasLOS && engineDetected);
+
+    if (settings->debugLogging) {
+        static std::unordered_map<RE::FormID, std::chrono::steady_clock::time_point> lastLog;
+        const auto now = std::chrono::steady_clock::now();
+        auto& prev = lastLog[a_follower->GetFormID()];
+        if (now - prev >= std::chrono::seconds(1)) {
+            prev = now;
+            logger::info(
+                "[DBG] {:08X} ({}) dist={:.1f} inDist={} inCone={} hasLOS={} detLvl={} engDet={} combat={} => detected={} pSneak={} fSneak={}",
+                a_follower->GetFormID(),
+                a_follower->GetDisplayFullName(),
+                distance,
+                inDist,
+                inCone,
+                hasLOS,
+                detectionLevel,
+                engineDetected,
+                inCombat,
+                detected,
+                a_player->IsSneaking(),
+                a_follower->IsSneaking());
         }
     }
 
-    return true;
+    return detected;
 }
 
 bool SneakManager::GetDesiredSneakState(RE::Actor* a_follower, RE::PlayerCharacter* a_player)
@@ -127,25 +144,31 @@ void SneakManager::ApplySneakState(RE::Actor* a_follower, bool a_shouldSneak) co
         return;
     }
 
-    const bool currentlySneaking = a_follower->IsSneaking();
-    if (currentlySneaking == a_shouldSneak) {
+    const bool wasSneaking = a_follower->IsSneaking();
+    bool graphSneaking = wasSneaking;
+    a_follower->GetGraphVariableBool("IsSneaking"sv, graphSneaking);
+
+    const bool stateMatches = (wasSneaking == a_shouldSneak);
+    const bool graphMatches = (graphSneaking == a_shouldSneak);
+    if (stateMatches && graphMatches) {
         return;
     }
 
-    // Update both actor movement state flag and Havok behavior graph so visuals
-    // and stealth state stay synchronized.
     if (auto* state = a_follower->AsActorState()) {
         state->actorState1.sneaking = a_shouldSneak ? 1 : 0;
+        state->actorState2.forceSneak = a_shouldSneak ? 1 : 0;
     }
 
     a_follower->NotifyAnimationGraph(a_shouldSneak ? "SneakStart"sv : "SneakStop"sv);
 
     if (Settings::GetSingleton()->debugLogging) {
         logger::info(
-            "Follower {:08X} ({}) -> sneak={}",
+            "Apply {:08X} ({}) -> shouldSneak={} (wasState={}, wasGraph={})",
             a_follower->GetFormID(),
             a_follower->GetDisplayFullName(),
-            a_shouldSneak);
+            a_shouldSneak,
+            wasSneaking,
+            graphSneaking);
     }
 }
 

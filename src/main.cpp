@@ -73,17 +73,21 @@ namespace
         case SKSE::MessagingInterface::kDataLoaded:
             Settings::GetSingleton()->Load();
             UpdateLoop::Start();
+            logger::info("kDataLoaded: update loop started.");
             break;
         case SKSE::MessagingInterface::kPreLoadGame:
             UpdateLoop::SetInGame(false);
             SneakManager::GetSingleton()->Reset();
+            logger::info("kPreLoadGame: reset state.");
             break;
         case SKSE::MessagingInterface::kNewGame:
             SneakManager::GetSingleton()->Reset();
             UpdateLoop::SetInGame(true);
+            logger::info("kNewGame: enabled update loop.");
             break;
         case SKSE::MessagingInterface::kPostLoadGame:
             UpdateLoop::SetInGame(true);
+            logger::info("kPostLoadGame: enabled update loop.");
             break;
         default:
             break;
