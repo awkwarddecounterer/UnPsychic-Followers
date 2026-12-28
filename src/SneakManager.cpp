@@ -98,6 +98,10 @@ bool SneakManager::CanFollowerDetectPlayer(RE::Actor* a_follower, RE::PlayerChar
     }
 
     const bool inCombat = settings->syncOnCombat && a_follower->IsInCombat();
+    const bool playerInvisible =
+        settings->respectInvisibility && a_player->AsActorValueOwner() &&
+        a_player->AsActorValueOwner()->GetActorValue(RE::ActorValue::kInvisibility) > 0.0f;
+
     const float distance = a_follower->GetPosition().GetDistance(a_player->GetPosition());
     const bool inDist = distance <= settings->maxDetectionDistance;
     const bool inCone = !settings->requireViewCone ||
@@ -116,7 +120,7 @@ bool SneakManager::CanFollowerDetectPlayer(RE::Actor* a_follower, RE::PlayerChar
         engineDetected = detectionLevel >= settings->minDetectionLevel;
     }
 
-    const bool detected = inCombat || (inDist && inCone && hasLOS && engineDetected);
+    const bool detected = inCombat || (!playerInvisible && inDist && inCone && hasLOS && engineDetected);
 
     if (settings->debugLogging) {
         static std::unordered_map<RE::FormID, std::chrono::steady_clock::time_point> lastLog;
@@ -127,12 +131,13 @@ bool SneakManager::CanFollowerDetectPlayer(RE::Actor* a_follower, RE::PlayerChar
             const bool pDrawn = a_player->AsActorState() ? a_player->AsActorState()->IsWeaponDrawn() : false;
             const bool fDrawn = a_follower->AsActorState() ? a_follower->AsActorState()->IsWeaponDrawn() : false;
             logger::info(
-                "[DBG] {:08X} ({}) dist={:.1f} inCone={} hasLOS={} combat={} => detected={} pSneak={} fSneak={} pDrawn={} fDrawn={}",
+                "[DBG] {:08X} ({}) dist={:.1f} inCone={} hasLOS={} inv={} combat={} => detected={} pSneak={} fSneak={} pDrawn={} fDrawn={}",
                 a_follower->GetFormID(),
                 a_follower->GetDisplayFullName(),
                 distance,
                 inCone,
                 hasLOS,
+                playerInvisible,
                 inCombat,
                 detected,
                 a_player->IsSneaking(),

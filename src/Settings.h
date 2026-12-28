@@ -13,6 +13,7 @@ public:
     bool useEngineDetection = false;
     bool requireLineOfSight = true;
     bool requireViewCone = true;
+    bool respectInvisibility = true;
     bool syncOnCombat = true;
     bool debugLogging = false;
 

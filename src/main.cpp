@@ -49,7 +49,7 @@ namespace
 SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
 {
     InitializeLogging();
-    logger::info("FollowerSneakDetection v1.3.0 loading...");
+    logger::info("FollowerSneakDetection v1.4.0 loading...");
 
     SKSE::Init(a_skse);
 

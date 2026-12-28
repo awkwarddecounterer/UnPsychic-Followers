@@ -34,6 +34,7 @@ void Settings::Load()
         ini.GetLongValue("Detection", "iMinDetectionLevel", minDetectionLevel));
     requireLineOfSight = ini.GetBoolValue("Detection", "bRequireLineOfSight", requireLineOfSight);
     requireViewCone = ini.GetBoolValue("Detection", "bRequireViewCone", requireViewCone);
+    respectInvisibility = ini.GetBoolValue("Detection", "bRespectInvisibility", respectInvisibility);
     maxViewAngleDegrees = static_cast<float>(
         std::clamp(ini.GetDoubleValue("Detection", "fMaxViewAngleDegrees", maxViewAngleDegrees), 10.0, 360.0));
     maxDetectionDistance = static_cast<float>(
