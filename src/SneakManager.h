@@ -18,6 +18,12 @@ private:
         bool lastAppliedSneak = false;
         bool desiredWeaponDrawn = false;
         bool lastAppliedWeaponDrawn = false;
+        bool hasPendingSneak = false;
+        bool pendingSneak = false;
+        std::chrono::steady_clock::time_point pendingSneakAt{};
+        bool hasPendingWeaponDraw = false;
+        bool pendingWeaponDraw = false;
+        std::chrono::steady_clock::time_point pendingWeaponDrawAt{};
         bool initialized = false;
         std::chrono::steady_clock::time_point lastCheck{};
     };

@@ -35,6 +35,9 @@ void Settings::Load()
     requireLineOfSight = ini.GetBoolValue("Detection", "bRequireLineOfSight", requireLineOfSight);
     requireViewCone = ini.GetBoolValue("Detection", "bRequireViewCone", requireViewCone);
     respectInvisibility = ini.GetBoolValue("Detection", "bRespectInvisibility", respectInvisibility);
+    enableReactionDelay = ini.GetBoolValue("General", "bEnableReactionDelay", enableReactionDelay);
+    reactionDelaySeconds = static_cast<float>(
+        std::clamp(ini.GetDoubleValue("General", "fReactionDelaySeconds", reactionDelaySeconds), 0.0, 2.0));
     maxViewAngleDegrees = static_cast<float>(
         std::clamp(ini.GetDoubleValue("Detection", "fMaxViewAngleDegrees", maxViewAngleDegrees), 10.0, 360.0));
     maxDetectionDistance = static_cast<float>(
@@ -68,6 +71,8 @@ void Settings::Save() const
     ini.SetBoolValue("General", "bEnabled", enabled);
     ini.SetBoolValue("General", "bSyncSneak", syncSneak);
     ini.SetBoolValue("General", "bSyncWeaponDraw", syncWeaponDraw);
+    ini.SetBoolValue("General", "bEnableReactionDelay", enableReactionDelay);
+    ini.SetDoubleValue("General", "fReactionDelaySeconds", reactionDelaySeconds);
     ini.SetBoolValue("General", "bDebugLogging", debugLogging);
     ini.SetDoubleValue("General", "fUpdateIntervalSeconds", updateIntervalSeconds);
 

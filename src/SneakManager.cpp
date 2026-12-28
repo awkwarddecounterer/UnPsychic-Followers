@@ -196,6 +196,12 @@ void SneakManager::HandleCharacterUpdate(RE::Character* a_actor, float a_delta)
 
     if (shouldCheck) {
         const bool detected = CanFollowerDetectPlayer(a_actor, player);
+        const bool inCombat = settings->syncOnCombat && a_actor->IsInCombat();
+        const bool useDelay =
+            settings->enableReactionDelay && settings->reactionDelaySeconds > 0.0f && !inCombat;
+        const auto delayDuration = std::chrono::milliseconds(
+            static_cast<std::int64_t>(std::lround(settings->reactionDelaySeconds * 1000.0f)));
+
         std::scoped_lock lock(_mutex);
         auto& st = _states[formID];
         if (!st.initialized) {
@@ -206,8 +212,42 @@ void SneakManager::HandleCharacterUpdate(RE::Character* a_actor, float a_delta)
             st.initialized = true;
             wasInitialized = true;
         } else if (detected) {
-            st.desiredSneak = playerSneaking;
-            st.desiredWeaponDrawn = playerWeaponDrawn;
+            if (useDelay) {
+                if (playerSneaking != st.desiredSneak) {
+                    if (!st.hasPendingSneak || st.pendingSneak != playerSneaking) {
+                        st.hasPendingSneak = true;
+                        st.pendingSneak = playerSneaking;
+                        st.pendingSneakAt = now + delayDuration;
+                    } else if (now >= st.pendingSneakAt) {
+                        st.desiredSneak = st.pendingSneak;
+                        st.hasPendingSneak = false;
+                    }
+                } else {
+                    st.hasPendingSneak = false;
+                }
+
+                if (playerWeaponDrawn != st.desiredWeaponDrawn) {
+                    if (!st.hasPendingWeaponDraw || st.pendingWeaponDraw != playerWeaponDrawn) {
+                        st.hasPendingWeaponDraw = true;
+                        st.pendingWeaponDraw = playerWeaponDrawn;
+                        st.pendingWeaponDrawAt = now + delayDuration;
+                    } else if (now >= st.pendingWeaponDrawAt) {
+                        st.desiredWeaponDrawn = st.pendingWeaponDraw;
+                        st.hasPendingWeaponDraw = false;
+                    }
+                } else {
+                    st.hasPendingWeaponDraw = false;
+                }
+            } else {
+                st.desiredSneak = playerSneaking;
+                st.hasPendingSneak = false;
+                st.desiredWeaponDrawn = playerWeaponDrawn;
+                st.hasPendingWeaponDraw = false;
+            }
+        } else {
+            // Lost sight or player became invisible: cancel any pending delayed transitions.
+            st.hasPendingSneak = false;
+            st.hasPendingWeaponDraw = false;
         }
         desiredSneak = st.desiredSneak;
         desiredWeaponDrawn = st.desiredWeaponDrawn;
@@ -295,6 +335,10 @@ bool SneakManager::ShouldBlockWeaponDraw(RE::Character* a_actor, bool a_draw)
     }
 
     const bool detected = CanFollowerDetectPlayer(a_actor, player);
+    const bool useDelay = settings->enableReactionDelay && settings->reactionDelaySeconds > 0.0f;
+    const auto now = std::chrono::steady_clock::now();
+    const auto delayDuration = std::chrono::milliseconds(
+        static_cast<std::int64_t>(std::lround(settings->reactionDelaySeconds * 1000.0f)));
     const auto formID = a_actor->GetFormID();
     const bool followerWeaponDrawn = a_actor->AsActorState() ? a_actor->AsActorState()->IsWeaponDrawn() : false;
 
@@ -310,23 +354,43 @@ bool SneakManager::ShouldBlockWeaponDraw(RE::Character* a_actor, bool a_draw)
             st.lastAppliedWeaponDrawn = st.desiredWeaponDrawn;
             st.initialized = true;
         } else if (detected) {
-            st.desiredWeaponDrawn = a_draw;
-            st.lastAppliedWeaponDrawn = a_draw;
+            if (useDelay && a_draw != st.desiredWeaponDrawn) {
+                if (!st.hasPendingWeaponDraw || st.pendingWeaponDraw != a_draw) {
+                    st.hasPendingWeaponDraw = true;
+                    st.pendingWeaponDraw = a_draw;
+                    st.pendingWeaponDrawAt = now + delayDuration;
+                }
+                if (now < st.pendingWeaponDrawAt) {
+                    block = true;
+                } else {
+                    st.desiredWeaponDrawn = a_draw;
+                    st.lastAppliedWeaponDrawn = a_draw;
+                    st.hasPendingWeaponDraw = false;
+                }
+            } else {
+                st.desiredWeaponDrawn = a_draw;
+                st.lastAppliedWeaponDrawn = a_draw;
+                st.hasPendingWeaponDraw = false;
+            }
+        } else {
+            st.hasPendingWeaponDraw = false;
+            if (a_draw != st.desiredWeaponDrawn) {
+                block = true;
+            }
         }
 
         desired = st.desiredWeaponDrawn;
-        if (!detected && a_draw != st.desiredWeaponDrawn) {
-            block = true;
-        }
     }
 
     if (settings->debugLogging && block) {
         logger::info(
-            "Blocked weapon draw {:08X} ({}) requested={} desired={} (undetected)",
+            "Blocked weapon draw {:08X} ({}) requested={} desired={} (detected={}, delay={})",
             formID,
             a_actor->GetDisplayFullName(),
             a_draw,
-            desired);
+            desired,
+            detected,
+            useDelay);
     }
 
     return block;

@@ -25,6 +25,15 @@ void __stdcall Menu::Render()
     changed |= ImGuiMCP::Checkbox("Enable Sheathe/Unsheathe UnPsychicization", &settings->syncWeaponDraw);
     changed |= ImGuiMCP::Checkbox("Enable UnPsychicization when invisible", &settings->respectInvisibility);
 
+    changed |= ImGuiMCP::Checkbox("Delay Follower Movement", &settings->enableReactionDelay);
+    ImGuiMCP::SameLine();
+    float delay = settings->reactionDelaySeconds;
+    if (ImGuiMCP::SliderFloat("##DelayFollowerMovementSlider", &delay, 0.0f, 2.0f, "%.2f s")) {
+        // Snap dragged slider values to 0.1s increments.
+        settings->reactionDelaySeconds = std::clamp(std::round(delay * 10.0f) * 0.1f, 0.0f, 2.0f);
+        changed = true;
+    }
+
     if (changed) {
         settings->Save();
     }
