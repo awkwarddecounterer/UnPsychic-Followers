@@ -31,6 +31,9 @@ void __stdcall Menu::Render()
     changed |= ImGuiMCP::Checkbox(
         "Disable Follower Headtracking When Invisible",
         &settings->disableHeadtrackingWhenInvisible);
+    changed |= ImGuiMCP::Checkbox(
+        "Stops followers from following when the player is invisible",
+        &settings->stopFollowingWhenInvisible);
 
     changed |= ImGuiMCP::Checkbox("Delay Follower Movement", &settings->enableReactionDelay);
     ImGuiMCP::SameLine();

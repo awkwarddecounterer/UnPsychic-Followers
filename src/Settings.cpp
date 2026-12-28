@@ -37,6 +37,8 @@ void Settings::Load()
     respectInvisibility = ini.GetBoolValue("Detection", "bRespectInvisibility", respectInvisibility);
     disableHeadtrackingWhenInvisible =
         ini.GetBoolValue("Detection", "bDisableHeadtrackingWhenInvisible", disableHeadtrackingWhenInvisible);
+    stopFollowingWhenInvisible =
+        ini.GetBoolValue("Detection", "bStopFollowingWhenInvisible", stopFollowingWhenInvisible);
     enableReactionDelay = ini.GetBoolValue("General", "bEnableReactionDelay", enableReactionDelay);
     reactionDelaySeconds = static_cast<float>(
         std::clamp(ini.GetDoubleValue("General", "fReactionDelaySeconds", reactionDelaySeconds), 0.0, 2.0));
@@ -84,6 +86,7 @@ void Settings::Save() const
     ini.SetBoolValue("Detection", "bRequireViewCone", requireViewCone);
     ini.SetBoolValue("Detection", "bRespectInvisibility", respectInvisibility);
     ini.SetBoolValue("Detection", "bDisableHeadtrackingWhenInvisible", disableHeadtrackingWhenInvisible);
+    ini.SetBoolValue("Detection", "bStopFollowingWhenInvisible", stopFollowingWhenInvisible);
     ini.SetDoubleValue("Detection", "fMaxViewAngleDegrees", maxViewAngleDegrees);
     ini.SetDoubleValue("Detection", "fMaxDetectionDistance", maxDetectionDistance);
     ini.SetBoolValue("Detection", "bSyncOnCombat", syncOnCombat);

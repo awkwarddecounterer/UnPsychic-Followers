@@ -153,8 +153,27 @@ bool SneakManager::CanFollowerDetectPlayer(RE::Actor* a_follower, RE::PlayerChar
 void SneakManager::HandleCharacterUpdate(RE::Character* a_actor, float a_delta)
 {
     const auto* settings = Settings::GetSingleton();
-    if (!settings->enabled || !a_actor || a_actor->IsDead() || a_actor->IsDisabled() || !a_actor->Is3DLoaded() ||
+    if (!a_actor || a_actor->IsDead() || a_actor->IsDisabled() || !a_actor->Is3DLoaded() ||
         !a_actor->IsPlayerTeammate()) {
+        _origUpdate(a_actor, a_delta);
+        return;
+    }
+
+    const auto formID = a_actor->GetFormID();
+    if (!settings->enabled) {
+        bool shouldRestoreMove = false;
+        {
+            std::scoped_lock lock(_mutex);
+            auto it = _states.find(formID);
+            if (it != _states.end() && it->second.stoppedForInvisibility) {
+                it->second.stoppedForInvisibility = false;
+                shouldRestoreMove = true;
+            }
+        }
+        if (shouldRestoreMove) {
+            a_actor->GetActorRuntimeData().boolFlags.reset(RE::Actor::BOOL_FLAGS::kMovementBlocked);
+            a_actor->EvaluatePackage(true, false);
+        }
         _origUpdate(a_actor, a_delta);
         return;
     }
@@ -165,7 +184,6 @@ void SneakManager::HandleCharacterUpdate(RE::Character* a_actor, float a_delta)
         return;
     }
 
-    const auto formID = a_actor->GetFormID();
     const bool playerSneaking = player->IsSneaking();
     const bool playerWeaponDrawn = player->AsActorState() ? player->AsActorState()->IsWeaponDrawn() : false;
     const bool followerWeaponDrawn = a_actor->AsActorState() ? a_actor->AsActorState()->IsWeaponDrawn() : false;
@@ -296,6 +314,25 @@ void SneakManager::HandleCharacterUpdate(RE::Character* a_actor, float a_delta)
                 }
             }
         }
+    }
+
+    const bool shouldStopFollowing = settings->stopFollowingWhenInvisible && playerInvisible && !inCombat;
+    bool wasStoppedForInvis = false;
+    {
+        std::scoped_lock lock(_mutex);
+        auto& st = _states[formID];
+        wasStoppedForInvis = st.stoppedForInvisibility;
+        if (shouldStopFollowing != st.stoppedForInvisibility) {
+            st.stoppedForInvisibility = shouldStopFollowing;
+        }
+    }
+
+    if (shouldStopFollowing) {
+        a_actor->GetActorRuntimeData().boolFlags.set(RE::Actor::BOOL_FLAGS::kMovementBlocked);
+        a_actor->StopMoving(a_delta);
+    } else if (wasStoppedForInvis) {
+        a_actor->GetActorRuntimeData().boolFlags.reset(RE::Actor::BOOL_FLAGS::kMovementBlocked);
+        a_actor->EvaluatePackage(true, false);
     }
 
     if (settings->syncSneak && wasInitialized && prevAppliedSneak != desiredSneak) {

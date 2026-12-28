@@ -16,6 +16,7 @@ public:
     bool requireViewCone = true;
     bool respectInvisibility = true;
     bool disableHeadtrackingWhenInvisible = true;
+    bool stopFollowingWhenInvisible = true;
     bool enableReactionDelay = true;
     bool syncOnCombat = true;
     bool debugLogging = false;
