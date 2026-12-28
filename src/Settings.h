@@ -1,0 +1,24 @@
+#pragma once
+
+class Settings
+{
+public:
+    static Settings* GetSingleton();
+
+    void Load();
+
+    bool enabled = true;
+    bool useEngineDetection = true;
+    bool requireLineOfSight = true;
+    bool requireViewCone = true;
+    bool syncOnCombat = true;
+    bool debugLogging = false;
+
+    std::int32_t minDetectionLevel = 1;
+    float maxViewAngleDegrees = 140.0f;
+    float maxDetectionDistance = 1200.0f;
+    float updateIntervalSeconds = 0.15f;
+
+private:
+    Settings() = default;
+};

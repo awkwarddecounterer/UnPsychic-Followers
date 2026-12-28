@@ -1,0 +1,60 @@
+cmake_minimum_required(VERSION 3.23)
+
+if(DEFINED ENV{VCPKG_ROOT} AND NOT DEFINED CMAKE_TOOLCHAIN_FILE)
+    set(CMAKE_TOOLCHAIN_FILE "$ENV{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake" CACHE STRING "")
+endif()
+
+project(
+    FollowerSneakDetection
+    VERSION 1.0.0
+    LANGUAGES CXX
+)
+
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+find_package(CommonLibSSE CONFIG REQUIRED)
+find_package(spdlog CONFIG REQUIRED)
+find_package(SimpleIni CONFIG REQUIRED)
+
+set(HEADERS
+    src/PCH.h
+    src/Settings.h
+    src/SneakManager.h
+)
+
+set(SOURCES
+    src/PCH.cpp
+    src/Settings.cpp
+    src/SneakManager.cpp
+    src/main.cpp
+)
+
+add_commonlibsse_plugin(${PROJECT_NAME} SOURCES ${HEADERS} ${SOURCES})
+target_precompile_headers(${PROJECT_NAME} PRIVATE src/PCH.h)
+
+target_include_directories(${PROJECT_NAME} PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+
+target_link_libraries(${PROJECT_NAME} PRIVATE
+    CommonLibSSE::CommonLibSSE
+    spdlog::spdlog
+    SimpleIni::SimpleIni
+)
+
+if(MSVC)
+    target_compile_options(${PROJECT_NAME} PRIVATE
+        /bigobj
+        /utf-8
+        /W4
+    )
+
+    target_compile_definitions(${PROJECT_NAME} PRIVATE
+        UNICODE
+        _UNICODE
+        WIN32_LEAN_AND_MEAN
+        NOMINMAX
+    )
+endif()
