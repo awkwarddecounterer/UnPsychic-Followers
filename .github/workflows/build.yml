@@ -37,8 +37,7 @@ jobs:
           $vcpkgRoot = if ($env:VCPKG_ROOT) { $env:VCPKG_ROOT } else { $env:VCPKG_INSTALLATION_ROOT }
           if (-not $vcpkgRoot) { throw "Could not locate vcpkg root." }
           cmake -S . -B build `
-            -G "Ninja" `
-            -DCMAKE_BUILD_TYPE=Release `
+            -A x64 `
             -DCMAKE_TOOLCHAIN_FILE="$vcpkgRoot/scripts/buildsystems/vcpkg.cmake" `
             -DVCPKG_TARGET_TRIPLET=x64-windows-static-md
 
@@ -49,7 +48,9 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path "dist/SKSE/Plugins" | Out-Null
-          Copy-Item "build/*.dll" "dist/SKSE/Plugins/" -ErrorAction Stop
+          $dlls = Get-ChildItem -Path "build" -Recurse -Filter "*.dll" | Where-Object { $_.FullName -notmatch "vcpkg_installed" }
+          if (-not $dlls) { throw "No built DLL found under build/" }
+          Copy-Item $dlls.FullName "dist/SKSE/Plugins/" -ErrorAction Stop
           Copy-Item "Data/SKSE/Plugins/*.ini" "dist/SKSE/Plugins/" -ErrorAction Stop
 
       - name: Upload SKSE Plugin Artifact
@@ -58,4 +59,4 @@ jobs:
           name: FollowerSneakDetection-Release
           path: |
             dist/**
-            build/*.pdb
+            build/Release/*.pdb

@@ -1,5 +1,10 @@
 {
   "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg-configuration.schema.json",
+  "default-registry": {
+    "kind": "git",
+    "repository": "https://github.com/microsoft/vcpkg",
+    "baseline": "5b16b55b2d45d8db0433a00bedbccefbee4aeff1"
+  },
   "registries": [
     {
       "kind": "git",
@@ -8,7 +13,9 @@
       "packages": [
         "commonlibsse-ng",
         "commonlibsse-ng-ae",
-        "commonlibsse-ng-vr"
+        "commonlibsse-ng-se",
+        "commonlibsse-ng-vr",
+        "skse"
       ]
     }
   ]
