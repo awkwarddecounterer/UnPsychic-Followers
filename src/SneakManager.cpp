@@ -278,6 +278,26 @@ void SneakManager::HandleCharacterUpdate(RE::Character* a_actor, float a_delta)
         }
     }
 
+    const bool playerInvisible =
+        player->AsActorValueOwner() &&
+        player->AsActorValueOwner()->GetActorValue(RE::ActorValue::kInvisibility) > 0.0f;
+    const bool inCombat = settings->syncOnCombat && a_actor->IsInCombat();
+    if (settings->disableHeadtrackingWhenInvisible && playerInvisible && !inCombat) {
+        if (auto* process = a_actor->GetActorRuntimeData().currentProcess) {
+            if (auto* high = process->high) {
+                for (std::uint32_t i = 0; i < RE::HighProcessData::HEAD_TRACK_TYPE::kTotal; ++i) {
+                    const auto target = high->headTrackTarget[i].get();
+                    if (target && target.get() == player) {
+                        high->ClearHeadtrackTarget(
+                            static_cast<RE::HighProcessData::HEAD_TRACK_TYPE>(i),
+                            false);
+                        high->headTracked[i] = false;
+                    }
+                }
+            }
+        }
+    }
+
     if (settings->syncSneak && wasInitialized && prevAppliedSneak != desiredSneak) {
         a_actor->NotifyAnimationGraph(desiredSneak ? "SneakStart"sv : "SneakStop"sv);
         {

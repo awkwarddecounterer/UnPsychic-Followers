@@ -15,6 +15,7 @@ public:
     bool requireLineOfSight = true;
     bool requireViewCone = true;
     bool respectInvisibility = true;
+    bool disableHeadtrackingWhenInvisible = true;
     bool enableReactionDelay = true;
     bool syncOnCombat = true;
     bool debugLogging = false;
@@ -22,7 +23,7 @@ public:
     std::int32_t minDetectionLevel = 1;
     float maxViewAngleDegrees = 140.0f;
     float maxDetectionDistance = 1200.0f;
-    float reactionDelaySeconds = 0.75f;
+    float reactionDelaySeconds = 0.35f;
     float updateIntervalSeconds = 0.05f;
 
 private:

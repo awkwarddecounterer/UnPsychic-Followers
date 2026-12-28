@@ -21,9 +21,16 @@ void __stdcall Menu::Render()
     bool changed = false;
 
     changed |= ImGuiMCP::Checkbox("Enable Mod", &settings->enabled);
+
+    const bool disableRest = !settings->enabled;
+    ImGuiMCP::BeginDisabled(disableRest);
+
     changed |= ImGuiMCP::Checkbox("Enable Sneak/Standing UnPsychicization", &settings->syncSneak);
     changed |= ImGuiMCP::Checkbox("Enable Sheathe/Unsheathe UnPsychicization", &settings->syncWeaponDraw);
     changed |= ImGuiMCP::Checkbox("Enable UnPsychicization when invisible", &settings->respectInvisibility);
+    changed |= ImGuiMCP::Checkbox(
+        "Disable Follower Headtracking When Invisible",
+        &settings->disableHeadtrackingWhenInvisible);
 
     changed |= ImGuiMCP::Checkbox("Delay Follower Movement", &settings->enableReactionDelay);
     ImGuiMCP::SameLine();
@@ -33,6 +40,8 @@ void __stdcall Menu::Render()
         settings->reactionDelaySeconds = std::clamp(std::round(delay * 10.0f) * 0.1f, 0.0f, 2.0f);
         changed = true;
     }
+
+    ImGuiMCP::EndDisabled();
 
     if (changed) {
         settings->Save();
