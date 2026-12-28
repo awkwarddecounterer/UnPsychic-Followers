@@ -5,8 +5,8 @@ if(DEFINED ENV{VCPKG_ROOT} AND NOT DEFINED CMAKE_TOOLCHAIN_FILE)
 endif()
 
 project(
-    FollowerSneakDetection
-    VERSION 1.0.0
+    UnPsychicFollowers
+    VERSION 2.0.0
     LANGUAGES CXX
 )
 
@@ -20,12 +20,15 @@ find_package(SimpleIni CONFIG REQUIRED)
 
 set(HEADERS
     src/PCH.h
+    src/Menu.h
+    src/SKSEMenuFramework.h
     src/Settings.h
     src/SneakManager.h
 )
 
 set(SOURCES
     src/PCH.cpp
+    src/Menu.cpp
     src/Settings.cpp
     src/SneakManager.cpp
     src/main.cpp

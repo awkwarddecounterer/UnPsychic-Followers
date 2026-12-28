@@ -6,6 +6,7 @@ public:
     static Settings* GetSingleton();
 
     void Load();
+    void Save() const;
 
     bool enabled = true;
     bool syncSneak = true;
@@ -20,7 +21,7 @@ public:
     std::int32_t minDetectionLevel = 1;
     float maxViewAngleDegrees = 140.0f;
     float maxDetectionDistance = 1200.0f;
-    float updateIntervalSeconds = 0.15f;
+    float updateIntervalSeconds = 0.05f;
 
 private:
     Settings() = default;

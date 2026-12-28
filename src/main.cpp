@@ -1,5 +1,6 @@
 #include "PCH.h"
 
+#include "Menu.h"
 #include "Settings.h"
 #include "SneakManager.h"
 
@@ -12,7 +13,7 @@ namespace
             return;
         }
 
-        *path /= "FollowerSneakDetection.log"sv;
+        *path /= "UnPsychicFollowers.log"sv;
         auto sink = std::make_shared<spdlog::sinks::basic_file_sink_mt>(path->string(), true);
         auto log = std::make_shared<spdlog::logger>("global log"s, std::move(sink));
 
@@ -33,7 +34,8 @@ namespace
         case SKSE::MessagingInterface::kDataLoaded:
             Settings::GetSingleton()->Load();
             SneakManager::InstallHooks();
-            logger::info("kDataLoaded: settings loaded and hook installed.");
+            Menu::Register();
+            logger::info("kDataLoaded: settings loaded, hooks installed, menu registered.");
             break;
         case SKSE::MessagingInterface::kPreLoadGame:
         case SKSE::MessagingInterface::kNewGame:
@@ -49,7 +51,7 @@ namespace
 SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
 {
     InitializeLogging();
-    logger::info("FollowerSneakDetection v1.4.0 loading...");
+    logger::info("UnPsychic Followers v2.0.0 loading...");
 
     SKSE::Init(a_skse);
 

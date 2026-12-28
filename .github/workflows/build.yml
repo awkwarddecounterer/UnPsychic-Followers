@@ -63,7 +63,7 @@ jobs:
       - name: Upload SKSE Plugin Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: FollowerSneakDetection-Release
+          name: UnPsychicFollowers-Release
           path: |
             dist/**
             build/Release/*.pdb

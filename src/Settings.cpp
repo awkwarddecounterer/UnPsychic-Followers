@@ -2,7 +2,7 @@
 
 namespace
 {
-    constexpr auto kIniPath = "Data/SKSE/Plugins/FollowerSneakDetection.ini";
+    constexpr auto kIniPath = "Data/SKSE/Plugins/UnPsychicFollowers.ini";
 }
 
 Settings* Settings::GetSingleton()
@@ -42,8 +42,11 @@ void Settings::Load()
     syncOnCombat = ini.GetBoolValue("Detection", "bSyncOnCombat", syncOnCombat);
 
     logger::info(
-        "Loaded settings: enabled={}, useEngineDetection={}, minDetectionLevel={}, requireLOS={}, requireViewCone={}, maxViewAngle={}, maxDist={}, interval={}, debug={}",
+        "Loaded settings: enabled={}, syncSneak={}, syncWeaponDraw={}, respectInvisibility={}, useEngineDetection={}, minDetectionLevel={}, requireLOS={}, requireViewCone={}, maxViewAngle={}, maxDist={}, interval={}, debug={}",
         enabled,
+        syncSneak,
+        syncWeaponDraw,
+        respectInvisibility,
         useEngineDetection,
         minDetectionLevel,
         requireLineOfSight,
@@ -52,4 +55,33 @@ void Settings::Load()
         maxDetectionDistance,
         updateIntervalSeconds,
         debugLogging);
+}
+
+void Settings::Save() const
+{
+    CSimpleIniA ini;
+    ini.SetUnicode();
+
+    // Preserve existing comments/keys when the file already exists.
+    ini.LoadFile(kIniPath);
+
+    ini.SetBoolValue("General", "bEnabled", enabled);
+    ini.SetBoolValue("General", "bSyncSneak", syncSneak);
+    ini.SetBoolValue("General", "bSyncWeaponDraw", syncWeaponDraw);
+    ini.SetBoolValue("General", "bDebugLogging", debugLogging);
+    ini.SetDoubleValue("General", "fUpdateIntervalSeconds", updateIntervalSeconds);
+
+    ini.SetBoolValue("Detection", "bUseEngineDetection", useEngineDetection);
+    ini.SetLongValue("Detection", "iMinDetectionLevel", minDetectionLevel);
+    ini.SetBoolValue("Detection", "bRequireLineOfSight", requireLineOfSight);
+    ini.SetBoolValue("Detection", "bRequireViewCone", requireViewCone);
+    ini.SetBoolValue("Detection", "bRespectInvisibility", respectInvisibility);
+    ini.SetDoubleValue("Detection", "fMaxViewAngleDegrees", maxViewAngleDegrees);
+    ini.SetDoubleValue("Detection", "fMaxDetectionDistance", maxDetectionDistance);
+    ini.SetBoolValue("Detection", "bSyncOnCombat", syncOnCombat);
+
+    std::filesystem::create_directories(std::filesystem::path(kIniPath).parent_path());
+    if (ini.SaveFile(kIniPath) < 0) {
+        logger::error("Failed to save settings to '{}'.", kIniPath);
+    }
 }
