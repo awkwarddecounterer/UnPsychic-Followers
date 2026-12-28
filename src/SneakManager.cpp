@@ -37,16 +37,29 @@ namespace
         return dot >= std::cos(halfConeRad);
     }
 
-    [[nodiscard]] bool IsEligibleFollower(RE::Actor* a_actor, RE::PlayerCharacter* a_player)
+    struct ScopedTeammateSuppress
     {
-        if (!a_actor || a_actor == a_player) {
-            return false;
+        RE::Actor* actor = nullptr;
+        bool active = false;
+
+        ScopedTeammateSuppress(RE::Actor* a_actor, bool a_suppress) :
+            actor(a_actor), active(a_suppress && a_actor != nullptr)
+        {
+            if (active) {
+                actor->GetActorRuntimeData().boolBits.reset(RE::Actor::BOOL_BITS::kPlayerTeammate);
+            }
         }
-        if (a_actor->IsDead() || a_actor->IsDisabled() || !a_actor->Is3DLoaded()) {
-            return false;
+
+        ~ScopedTeammateSuppress()
+        {
+            if (active) {
+                actor->GetActorRuntimeData().boolBits.set(RE::Actor::BOOL_BITS::kPlayerTeammate);
+            }
         }
-        return a_actor->IsPlayerTeammate();
-    }
+
+        ScopedTeammateSuppress(const ScopedTeammateSuppress&) = delete;
+        ScopedTeammateSuppress& operator=(const ScopedTeammateSuppress&) = delete;
+    };
 }
 
 SneakManager* SneakManager::GetSingleton()
@@ -55,10 +68,17 @@ SneakManager* SneakManager::GetSingleton()
     return &singleton;
 }
 
+void SneakManager::InstallHooks()
+{
+    REL::Relocation<std::uintptr_t> vtbl{ RE::VTABLE_Character[0] };
+    _origUpdate = vtbl.write_vfunc(0x0AD, CharacterUpdateHook);
+    logger::info("Installed Character::Update vfunc hook (0x0AD).");
+}
+
 void SneakManager::Reset()
 {
     std::scoped_lock lock(_mutex);
-    _knownPlayerSneakState.clear();
+    _states.clear();
 }
 
 bool SneakManager::CanFollowerDetectPlayer(RE::Actor* a_follower, RE::PlayerCharacter* a_player) const
@@ -96,15 +116,12 @@ bool SneakManager::CanFollowerDetectPlayer(RE::Actor* a_follower, RE::PlayerChar
         if (now - prev >= std::chrono::seconds(1)) {
             prev = now;
             logger::info(
-                "[DBG] {:08X} ({}) dist={:.1f} inDist={} inCone={} hasLOS={} detLvl={} engDet={} combat={} => detected={} pSneak={} fSneak={}",
+                "[DBG] {:08X} ({}) dist={:.1f} inCone={} hasLOS={} combat={} => detected={} pSneak={} fSneak={}",
                 a_follower->GetFormID(),
                 a_follower->GetDisplayFullName(),
                 distance,
-                inDist,
                 inCone,
                 hasLOS,
-                detectionLevel,
-                engineDetected,
                 inCombat,
                 detected,
                 a_player->IsSneaking(),
@@ -115,89 +132,104 @@ bool SneakManager::CanFollowerDetectPlayer(RE::Actor* a_follower, RE::PlayerChar
     return detected;
 }
 
-bool SneakManager::GetDesiredSneakState(RE::Actor* a_follower, RE::PlayerCharacter* a_player)
-{
-    const auto formID = a_follower->GetFormID();
-    const bool playerSneaking = a_player->IsSneaking();
-    const bool detected = CanFollowerDetectPlayer(a_follower, a_player);
-
-    std::scoped_lock lock(_mutex);
-    auto it = _knownPlayerSneakState.find(formID);
-    if (it == _knownPlayerSneakState.end()) {
-        // Initialize from the follower's current stance if undetected on first sight,
-        // or the player's stance if currently detected.
-        const bool initialState = detected ? playerSneaking : a_follower->IsSneaking();
-        _knownPlayerSneakState.emplace(formID, initialState);
-        return initialState;
-    }
-
-    if (detected) {
-        it->second = playerSneaking;
-    }
-
-    return it->second;
-}
-
-void SneakManager::ApplySneakState(RE::Actor* a_follower, bool a_shouldSneak) const
-{
-    if (!a_follower) {
-        return;
-    }
-
-    const bool wasSneaking = a_follower->IsSneaking();
-    bool graphSneaking = wasSneaking;
-    a_follower->GetGraphVariableBool("IsSneaking"sv, graphSneaking);
-
-    const bool stateMatches = (wasSneaking == a_shouldSneak);
-    const bool graphMatches = (graphSneaking == a_shouldSneak);
-    if (stateMatches && graphMatches) {
-        return;
-    }
-
-    if (auto* state = a_follower->AsActorState()) {
-        state->actorState1.sneaking = a_shouldSneak ? 1 : 0;
-        state->actorState2.forceSneak = a_shouldSneak ? 1 : 0;
-    }
-
-    a_follower->NotifyAnimationGraph(a_shouldSneak ? "SneakStart"sv : "SneakStop"sv);
-
-    if (Settings::GetSingleton()->debugLogging) {
-        logger::info(
-            "Apply {:08X} ({}) -> shouldSneak={} (wasState={}, wasGraph={})",
-            a_follower->GetFormID(),
-            a_follower->GetDisplayFullName(),
-            a_shouldSneak,
-            wasSneaking,
-            graphSneaking);
-    }
-}
-
-void SneakManager::Update()
+void SneakManager::HandleCharacterUpdate(RE::Character* a_actor, float a_delta)
 {
     const auto* settings = Settings::GetSingleton();
-    if (!settings->enabled) {
+    if (!settings->enabled || !a_actor || a_actor->IsDead() || a_actor->IsDisabled() || !a_actor->Is3DLoaded() ||
+        !a_actor->IsPlayerTeammate()) {
+        _origUpdate(a_actor, a_delta);
         return;
     }
 
     auto* player = RE::PlayerCharacter::GetSingleton();
-    if (!player || !player->Is3DLoaded()) {
+    if (!player || a_actor == player || !player->Is3DLoaded()) {
+        _origUpdate(a_actor, a_delta);
         return;
     }
 
-    auto* processLists = RE::ProcessLists::GetSingleton();
-    if (!processLists) {
-        return;
-    }
+    const auto formID = a_actor->GetFormID();
+    const bool playerSneaking = player->IsSneaking();
+    const auto now = std::chrono::steady_clock::now();
+    const auto checkInterval = std::chrono::milliseconds(
+        static_cast<std::int64_t>(std::max(50.0f, settings->updateIntervalSeconds * 1000.0f)));
 
-    // Iterate high-process (loaded, active AI) actors in the current area.
-    for (auto& handle : processLists->highActorHandles) {
-        auto actorPtr = handle.get();
-        auto* actor = actorPtr.get();
-        if (!IsEligibleFollower(actor, player)) {
-            continue;
+    bool shouldCheck = false;
+    bool desiredSneak = false;
+    bool prevApplied = false;
+    bool wasInitialized = false;
+
+    {
+        std::scoped_lock lock(_mutex);
+        auto& st = _states[formID];
+        if (!st.initialized || (now - st.lastCheck) >= checkInterval) {
+            shouldCheck = true;
+            st.lastCheck = now;
         }
-
-        const bool desiredSneak = GetDesiredSneakState(actor, player);
-        ApplySneakState(actor, desiredSneak);
+        desiredSneak = st.desiredSneak;
+        prevApplied = st.lastAppliedSneak;
+        wasInitialized = st.initialized;
     }
+
+    if (shouldCheck) {
+        const bool detected = CanFollowerDetectPlayer(a_actor, player);
+        std::scoped_lock lock(_mutex);
+        auto& st = _states[formID];
+        if (!st.initialized) {
+            st.desiredSneak = detected ? playerSneaking : a_actor->IsSneaking();
+            st.lastAppliedSneak = st.desiredSneak;
+            st.initialized = true;
+            wasInitialized = true;
+        } else if (detected) {
+            st.desiredSneak = playerSneaking;
+        }
+        desiredSneak = st.desiredSneak;
+    }
+
+    const bool suppressTeammateMirror = wasInitialized && !desiredSneak && playerSneaking;
+    const bool forceKeepSneaking = wasInitialized && desiredSneak && !playerSneaking;
+
+    if (auto* state = a_actor->AsActorState()) {
+        if (forceKeepSneaking) {
+            state->actorState2.forceSneak = 1;
+        } else {
+            state->actorState2.forceSneak = 0;
+        }
+    }
+
+    {
+        // Only suppress kPlayerTeammate for the exact duration of Character::Update
+        // when the player is sneaking undetected behind a standing follower.
+        // Dialogue, trading, crime, and external mods always see kPlayerTeammate=true.
+        ScopedTeammateSuppress guard(a_actor, suppressTeammateMirror);
+        _origUpdate(a_actor, a_delta);
+    }
+
+    if (suppressTeammateMirror && a_actor->IsSneaking()) {
+        if (auto* state = a_actor->AsActorState()) {
+            state->actorState1.sneaking = 0;
+        }
+    }
+
+    if (wasInitialized && prevApplied != desiredSneak) {
+        a_actor->NotifyAnimationGraph(desiredSneak ? "SneakStart"sv : "SneakStop"sv);
+        {
+            std::scoped_lock lock(_mutex);
+            _states[formID].lastAppliedSneak = desiredSneak;
+        }
+        if (settings->debugLogging) {
+            logger::info(
+                "Transition {:08X} ({}) -> desiredSneak={} (pSneak={}, suppress={}, force={})",
+                formID,
+                a_actor->GetDisplayFullName(),
+                desiredSneak,
+                playerSneaking,
+                suppressTeammateMirror,
+                forceKeepSneaking);
+        }
+    }
+}
+
+void SneakManager::CharacterUpdateHook(RE::Character* a_this, float a_delta)
+{
+    GetSingleton()->HandleCharacterUpdate(a_this, a_delta);
 }

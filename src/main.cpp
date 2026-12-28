@@ -23,46 +23,6 @@ namespace
         spdlog::set_pattern("[%H:%M:%S.%e] [%l] %v"s);
     }
 
-    // Lightweight periodic task queued on SKSE's main-thread task interface so
-    // SneakManager::Update runs safely on the game thread without fragile
-    // version-specific hardcoded offsets.
-    class UpdateLoop
-    {
-    public:
-        static void Start()
-        {
-            if (_running.exchange(true)) {
-                return;
-            }
-
-            std::thread([]() {
-                while (_running.load()) {
-                    const float interval = Settings::GetSingleton()->updateIntervalSeconds;
-                    const auto sleepMs = static_cast<std::int64_t>(std::max(50.0f, interval * 1000.0f));
-                    std::this_thread::sleep_for(std::chrono::milliseconds(sleepMs));
-
-                    if (!_inGame.load()) {
-                        continue;
-                    }
-
-                    if (auto* tasks = SKSE::GetTaskInterface()) {
-                        tasks->AddTask([]() {
-                            if (_inGame.load()) {
-                                SneakManager::GetSingleton()->Update();
-                            }
-                        });
-                    }
-                }
-            }).detach();
-        }
-
-        static void SetInGame(bool a_inGame) { _inGame.store(a_inGame); }
-
-    private:
-        static inline std::atomic_bool _running{ false };
-        static inline std::atomic_bool _inGame{ false };
-    };
-
     void OnSKSEMessage(SKSE::MessagingInterface::Message* a_msg)
     {
         if (!a_msg) {
@@ -72,22 +32,13 @@ namespace
         switch (a_msg->type) {
         case SKSE::MessagingInterface::kDataLoaded:
             Settings::GetSingleton()->Load();
-            UpdateLoop::Start();
-            logger::info("kDataLoaded: update loop started.");
+            SneakManager::InstallHooks();
+            logger::info("kDataLoaded: settings loaded and hook installed.");
             break;
         case SKSE::MessagingInterface::kPreLoadGame:
-            UpdateLoop::SetInGame(false);
-            SneakManager::GetSingleton()->Reset();
-            logger::info("kPreLoadGame: reset state.");
-            break;
         case SKSE::MessagingInterface::kNewGame:
             SneakManager::GetSingleton()->Reset();
-            UpdateLoop::SetInGame(true);
-            logger::info("kNewGame: enabled update loop.");
-            break;
-        case SKSE::MessagingInterface::kPostLoadGame:
-            UpdateLoop::SetInGame(true);
-            logger::info("kPostLoadGame: enabled update loop.");
+            logger::info("State reset for load/new game.");
             break;
         default:
             break;
@@ -98,7 +49,7 @@ namespace
 SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
 {
     InitializeLogging();
-    logger::info("FollowerSneakDetection v1.0.0 loading...");
+    logger::info("FollowerSneakDetection v1.1.0 loading...");
 
     SKSE::Init(a_skse);
 
