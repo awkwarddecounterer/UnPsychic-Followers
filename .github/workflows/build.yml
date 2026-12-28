@@ -1,0 +1,61 @@
+name: Build SKSE Plugin
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build Windows x64 (Release)
+    runs-on: windows-latest
+
+    env:
+      VCPKG_BINARY_SOURCES: "clear;x-gha,readwrite"
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Configure vcpkg GitHub Actions cache
+        uses: actions/github-script@v7
+        with:
+          script: |
+            core.exportVariable('ACTIONS_CACHE_URL', process.env.ACTIONS_CACHE_URL || '');
+            core.exportVariable('ACTIONS_RUNTIME_TOKEN', process.env.ACTIONS_RUNTIME_TOKEN || '');
+
+      - name: Setup MSVC Environment
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Configure CMake
+        shell: pwsh
+        run: |
+          $vcpkgRoot = if ($env:VCPKG_ROOT) { $env:VCPKG_ROOT } else { $env:VCPKG_INSTALLATION_ROOT }
+          if (-not $vcpkgRoot) { throw "Could not locate vcpkg root." }
+          cmake -S . -B build `
+            -G "Ninja" `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_TOOLCHAIN_FILE="$vcpkgRoot/scripts/buildsystems/vcpkg.cmake" `
+            -DVCPKG_TARGET_TRIPLET=x64-windows-static-md
+
+      - name: Build Plugin
+        run: cmake --build build --config Release
+
+      - name: Stage MO2-ready package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "dist/SKSE/Plugins" | Out-Null
+          Copy-Item "build/*.dll" "dist/SKSE/Plugins/" -ErrorAction Stop
+          Copy-Item "Data/SKSE/Plugins/*.ini" "dist/SKSE/Plugins/" -ErrorAction Stop
+
+      - name: Upload SKSE Plugin Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FollowerSneakDetection-Release
+          path: |
+            dist/**
+            build/*.pdb
