@@ -150,43 +150,54 @@ bool SneakManager::CanFollowerDetectPlayer(RE::Actor* a_follower, RE::PlayerChar
     return detected;
 }
 
+void SneakManager::ReleaseFollower(RE::Character* a_actor)
+{
+    // Release anything the mod is still holding, then forget the follower so
+    // tracking them again starts from their current state instead of a stale one.
+    bool shouldRestoreMove = false;
+    bool shouldReleaseSneak = false;
+    {
+        std::scoped_lock lock(_mutex);
+        auto it = _states.find(a_actor->GetFormID());
+        if (it == _states.end()) {
+            return;
+        }
+        shouldRestoreMove = it->second.stoppedForInvisibility;
+        shouldReleaseSneak = it->second.forcingSneak;
+        _states.erase(it);
+    }
+
+    if (shouldReleaseSneak) {
+        if (auto* state = a_actor->AsActorState()) {
+            state->actorState2.forceSneak = 0;
+        }
+    }
+    if (shouldRestoreMove) {
+        a_actor->GetActorRuntimeData().boolFlags.reset(RE::Actor::BOOL_FLAGS::kMovementBlocked);
+        if (!a_actor->IsDead()) {
+            a_actor->EvaluatePackage(true, false);
+        }
+    }
+}
+
 void SneakManager::HandleCharacterUpdate(RE::Character* a_actor, float a_delta)
 {
     const auto* settings = Settings::GetSingleton();
-    if (!a_actor || a_actor->IsDead() || a_actor->IsDisabled() || !a_actor->Is3DLoaded() ||
+    if (!a_actor) {
+        _origUpdate(a_actor, a_delta);
+        return;
+    }
+
+    // Covers the mod being disabled as well as a follower who was dismissed, died
+    // or was unloaded while the mod was still holding their stance or movement.
+    if (!settings->enabled || a_actor->IsDead() || a_actor->IsDisabled() || !a_actor->Is3DLoaded() ||
         !a_actor->IsPlayerTeammate()) {
+        ReleaseFollower(a_actor);
         _origUpdate(a_actor, a_delta);
         return;
     }
 
     const auto formID = a_actor->GetFormID();
-    if (!settings->enabled) {
-        // Release anything the mod is still holding, then forget the follower so
-        // re-enabling starts from their current state instead of a stale one.
-        bool shouldRestoreMove = false;
-        bool shouldReleaseSneak = false;
-        {
-            std::scoped_lock lock(_mutex);
-            auto it = _states.find(formID);
-            if (it != _states.end()) {
-                shouldRestoreMove = it->second.stoppedForInvisibility;
-                shouldReleaseSneak = it->second.forcingSneak;
-                _states.erase(it);
-            }
-        }
-        if (shouldReleaseSneak) {
-            if (auto* state = a_actor->AsActorState()) {
-                state->actorState2.forceSneak = 0;
-            }
-        }
-        if (shouldRestoreMove) {
-            a_actor->GetActorRuntimeData().boolFlags.reset(RE::Actor::BOOL_FLAGS::kMovementBlocked);
-            a_actor->EvaluatePackage(true, false);
-        }
-        _origUpdate(a_actor, a_delta);
-        return;
-    }
-
     auto* player = RE::PlayerCharacter::GetSingleton();
     if (!player || a_actor == player || !player->Is3DLoaded()) {
         _origUpdate(a_actor, a_delta);

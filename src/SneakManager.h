@@ -33,6 +33,7 @@ private:
     SneakManager() = default;
 
     void HandleCharacterUpdate(RE::Character* a_actor, float a_delta);
+    void ReleaseFollower(RE::Character* a_actor);
     bool ShouldBlockWeaponDraw(RE::Character* a_actor, bool a_draw);
 
     static void CharacterUpdateHook(RE::Character* a_this, float a_delta);
