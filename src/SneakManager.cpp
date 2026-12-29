@@ -271,14 +271,24 @@ void SneakManager::HandleCharacterUpdate(RE::Character* a_actor, float a_delta)
         desiredWeaponDrawn = st.desiredWeaponDrawn;
     }
 
-    const bool suppressSneakMirror = settings->syncSneak && wasInitialized && !desiredSneak && playerSneaking;
+    const bool playerInvisible =
+        player->AsActorValueOwner() &&
+        player->AsActorValueOwner()->GetActorValue(RE::ActorValue::kInvisibility) > 0.0f;
+    const bool inCombat = settings->syncOnCombat && a_actor->IsInCombat();
+    const bool freezeForInvisibility = settings->respectInvisibility && playerInvisible && !inCombat;
+
+    const bool suppressSneakMirror =
+        settings->syncSneak && wasInitialized && !desiredSneak && (playerSneaking || freezeForInvisibility);
     const bool suppressWeaponMirror =
         settings->syncWeaponDraw && wasInitialized && (desiredWeaponDrawn != playerWeaponDrawn);
-    const bool suppressTeammateMirror = suppressSneakMirror || suppressWeaponMirror;
-    // Also hold forceSneak when temporarily suppressing kPlayerTeammate for weapon draw
-    // so a sneaking follower never briefly stands up during sheathe/unsheathe.
+    const bool suppressTeammateMirror =
+        suppressSneakMirror || suppressWeaponMirror || freezeForInvisibility;
+
+    // Hold forceSneak whenever desiredSneak is true AND either:
+    //  - the player stood up undetected, OR
+    //  - we are suppressing kPlayerTeammate (weapon-draw delay/freeze or invisibility).
     const bool forceKeepSneaking =
-        settings->syncSneak && wasInitialized && desiredSneak && (!playerSneaking || suppressWeaponMirror);
+        settings->syncSneak && wasInitialized && desiredSneak && (!playerSneaking || suppressTeammateMirror);
 
     if (auto* state = a_actor->AsActorState()) {
         state->actorState2.forceSneak = forceKeepSneaking ? 1 : 0;
@@ -287,8 +297,8 @@ void SneakManager::HandleCharacterUpdate(RE::Character* a_actor, float a_delta)
     {
         // Only suppress kPlayerTeammate for the exact duration of Character::Update
         // when the player's stance or weapon-draw state differs from what an
-        // undetected follower remembers. Dialogue, trading, crime, and other mods
-        // always see kPlayerTeammate=true.
+        // undetected follower remembers (or while the player is invisible).
+        // Dialogue, trading, crime, and other mods always see kPlayerTeammate=true.
         ScopedTeammateSuppress guard(a_actor, suppressTeammateMirror);
         _origUpdate(a_actor, a_delta);
     }
@@ -297,12 +307,9 @@ void SneakManager::HandleCharacterUpdate(RE::Character* a_actor, float a_delta)
         if (auto* state = a_actor->AsActorState()) {
             state->actorState1.sneaking = 0;
         }
+        a_actor->NotifyAnimationGraph("SneakStop"sv);
     }
 
-    const bool playerInvisible =
-        player->AsActorValueOwner() &&
-        player->AsActorValueOwner()->GetActorValue(RE::ActorValue::kInvisibility) > 0.0f;
-    const bool inCombat = settings->syncOnCombat && a_actor->IsInCombat();
     if (settings->disableHeadtrackingWhenInvisible && playerInvisible && !inCombat) {
         if (auto* process = a_actor->GetActorRuntimeData().currentProcess) {
             if (auto* high = process->high) {
