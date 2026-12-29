@@ -172,6 +172,15 @@ void SneakManager::ReleaseFollower(RE::Character* a_actor)
             state->actorState2.forceSneak = 0;
         }
     }
+    // Clearing forceSneak does not stand up a dismissed follower: they no longer
+    // mirror the player, so end the sneak explicitly.
+    if (!a_actor->IsPlayerTeammate() && !a_actor->IsDead() && a_actor->IsSneaking()) {
+        if (auto* state = a_actor->AsActorState()) {
+            state->actorState2.forceSneak = 0;
+            state->actorState1.sneaking = 0;
+        }
+        a_actor->NotifyAnimationGraph("SneakStop"sv);
+    }
     if (shouldRestoreMove) {
         a_actor->GetActorRuntimeData().boolFlags.reset(RE::Actor::BOOL_FLAGS::kMovementBlocked);
         if (!a_actor->IsDead()) {
