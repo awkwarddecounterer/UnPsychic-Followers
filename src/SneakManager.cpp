@@ -275,7 +275,10 @@ void SneakManager::HandleCharacterUpdate(RE::Character* a_actor, float a_delta)
     const bool suppressWeaponMirror =
         settings->syncWeaponDraw && wasInitialized && (desiredWeaponDrawn != playerWeaponDrawn);
     const bool suppressTeammateMirror = suppressSneakMirror || suppressWeaponMirror;
-    const bool forceKeepSneaking = settings->syncSneak && wasInitialized && desiredSneak && !playerSneaking;
+    // Also hold forceSneak when temporarily suppressing kPlayerTeammate for weapon draw
+    // so a sneaking follower never briefly stands up during sheathe/unsheathe.
+    const bool forceKeepSneaking =
+        settings->syncSneak && wasInitialized && desiredSneak && (!playerSneaking || suppressWeaponMirror);
 
     if (auto* state = a_actor->AsActorState()) {
         state->actorState2.forceSneak = forceKeepSneaking ? 1 : 0;
