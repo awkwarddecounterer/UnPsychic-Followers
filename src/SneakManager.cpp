@@ -161,13 +161,22 @@ void SneakManager::HandleCharacterUpdate(RE::Character* a_actor, float a_delta)
 
     const auto formID = a_actor->GetFormID();
     if (!settings->enabled) {
+        // Release anything the mod is still holding, then forget the follower so
+        // re-enabling starts from their current state instead of a stale one.
         bool shouldRestoreMove = false;
+        bool shouldReleaseSneak = false;
         {
             std::scoped_lock lock(_mutex);
             auto it = _states.find(formID);
-            if (it != _states.end() && it->second.stoppedForInvisibility) {
-                it->second.stoppedForInvisibility = false;
-                shouldRestoreMove = true;
+            if (it != _states.end()) {
+                shouldRestoreMove = it->second.stoppedForInvisibility;
+                shouldReleaseSneak = it->second.forcingSneak;
+                _states.erase(it);
+            }
+        }
+        if (shouldReleaseSneak) {
+            if (auto* state = a_actor->AsActorState()) {
+                state->actorState2.forceSneak = 0;
             }
         }
         if (shouldRestoreMove) {
@@ -276,6 +285,7 @@ void SneakManager::HandleCharacterUpdate(RE::Character* a_actor, float a_delta)
         player->AsActorValueOwner()->GetActorValue(RE::ActorValue::kInvisibility) > 0.0f;
     const bool inCombat = settings->syncOnCombat && a_actor->IsInCombat();
     const bool freezeForInvisibility = settings->respectInvisibility && playerInvisible && !inCombat;
+    const bool shouldStopFollowing = settings->stopFollowingWhenInvisible && playerInvisible && !inCombat;
 
     const bool suppressSneakMirror =
         settings->syncSneak && wasInitialized && !desiredSneak && (playerSneaking || freezeForInvisibility);
@@ -286,12 +296,16 @@ void SneakManager::HandleCharacterUpdate(RE::Character* a_actor, float a_delta)
 
     // Hold forceSneak whenever desiredSneak is true AND either:
     //  - the player stood up undetected, OR
-    //  - we are suppressing kPlayerTeammate (weapon-draw delay/freeze or invisibility).
-    const bool forceKeepSneaking =
-        settings->syncSneak && wasInitialized && desiredSneak && (!playerSneaking || suppressTeammateMirror);
+    //  - we are suppressing kPlayerTeammate (weapon-draw delay/freeze or invisibility), OR
+    //  - we are blocking the follower's movement because the player is invisible
+    //    (independent of respectInvisibility).
+    const bool forceKeepSneaking = settings->syncSneak && wasInitialized && desiredSneak &&
+                                   (!playerSneaking || suppressTeammateMirror || shouldStopFollowing);
 
     if (auto* state = a_actor->AsActorState()) {
         state->actorState2.forceSneak = forceKeepSneaking ? 1 : 0;
+        std::scoped_lock lock(_mutex);
+        _states[formID].forcingSneak = forceKeepSneaking;
     }
 
     {
@@ -326,7 +340,6 @@ void SneakManager::HandleCharacterUpdate(RE::Character* a_actor, float a_delta)
         }
     }
 
-    const bool shouldStopFollowing = settings->stopFollowingWhenInvisible && playerInvisible && !inCombat;
     bool wasStoppedForInvis = false;
     {
         std::scoped_lock lock(_mutex);

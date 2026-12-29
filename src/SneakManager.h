@@ -25,6 +25,7 @@ private:
         bool pendingWeaponDraw = false;
         std::chrono::steady_clock::time_point pendingWeaponDrawAt{};
         bool stoppedForInvisibility = false;
+        bool forcingSneak = false;
         bool initialized = false;
         std::chrono::steady_clock::time_point lastCheck{};
     };
