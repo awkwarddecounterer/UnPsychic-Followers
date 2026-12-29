@@ -1,6 +1,6 @@
 {
   "name": "follower-sneak-detection",
-  "version": "1.0.0",
+  "version": "2.3.3",
   "dependencies": [
     "commonlibsse-ng",
     "spdlog",
