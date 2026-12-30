@@ -25,17 +25,17 @@ void __stdcall Menu::Render()
     const bool disableRest = !settings->enabled;
     ImGuiMCP::BeginDisabled(disableRest);
 
-    changed |= ImGuiMCP::Checkbox("Enable Sneak/Standing UnPsychicization", &settings->syncSneak);
-    changed |= ImGuiMCP::Checkbox("Enable Sheathe/Unsheathe UnPsychicization", &settings->syncWeaponDraw);
-    changed |= ImGuiMCP::Checkbox("Enable UnPsychicization when invisible", &settings->respectInvisibility);
+    changed |= ImGuiMCP::Checkbox("Followers must see you to copy sneaking", &settings->syncSneak);
+    changed |= ImGuiMCP::Checkbox("Followers must see you to draw or sheathe", &settings->syncWeaponDraw);
+    changed |= ImGuiMCP::Checkbox("Followers won't copy you while invisible", &settings->respectInvisibility);
     changed |= ImGuiMCP::Checkbox(
-        "Disable Follower Headtracking When Invisible",
+        "Followers don't look at you while invisible (disable headtracking)",
         &settings->disableHeadtrackingWhenInvisible);
     changed |= ImGuiMCP::Checkbox(
-        "Stops followers from following when the player is invisible",
+        "Followers stay put while you're invisible",
         &settings->stopFollowingWhenInvisible);
 
-    changed |= ImGuiMCP::Checkbox("Delay Follower Movement", &settings->enableReactionDelay);
+    changed |= ImGuiMCP::Checkbox("Delay follower reactions", &settings->enableReactionDelay);
     ImGuiMCP::SameLine();
     float delay = settings->reactionDelaySeconds;
     if (ImGuiMCP::SliderFloat("##DelayFollowerMovementSlider", &delay, 0.0f, 2.0f, "%.2f s")) {
