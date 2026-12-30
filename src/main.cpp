@@ -56,7 +56,7 @@ namespace
 SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
 {
     InitializeLogging();
-    logger::info("UnPsychic Followers v2.3.5 loading...");
+    logger::info("UnPsychic Followers v2.3.6 loading...");
 
     SKSE::Init(a_skse);
 

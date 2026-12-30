@@ -212,6 +212,54 @@ void SneakManager::CountSneakCancel(RE::Character* a_actor)
     }
 }
 
+// SneakStart is only sent when the wanted stance changes, and an idle animation
+// can swallow it. If the follower is still standing a second later, end the idle
+// and ask again, up to three times per episode.
+void SneakManager::RetrySneak(RE::Character* a_actor, bool a_missing)
+{
+    constexpr auto kRetryDelay = std::chrono::seconds(1);
+    constexpr int kMaxRetries = 3;
+
+    // Never pull a follower out of a chair, bed, mount, fight and the like.
+    const auto* state = a_actor->AsActorState();
+    const bool busy = !state || state->GetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal ||
+                      state->GetKnockState() != RE::KNOCK_STATE_ENUM::kNormal || state->IsSwimming() ||
+                      state->IsBleedingOut() || a_actor->IsOnMount() || a_actor->IsInCombat();
+
+    int attempt = 0;
+    {
+        std::scoped_lock lock(_mutex);
+        auto& st = _states[a_actor->GetFormID()];
+        if (!a_missing || busy) {
+            st.sneakMissingSince = {};
+            if (!a_missing) {
+                st.sneakRetries = 0;
+            }
+            return;
+        }
+
+        const auto now = std::chrono::steady_clock::now();
+        if (st.sneakMissingSince == std::chrono::steady_clock::time_point{}) {
+            st.sneakMissingSince = now;
+        } else if (st.sneakRetries < kMaxRetries && now - st.sneakMissingSince >= kRetryDelay) {
+            st.sneakMissingSince = now;
+            attempt = ++st.sneakRetries;
+        }
+    }
+
+    if (attempt > 0) {
+        a_actor->NotifyAnimationGraph("IdleForceDefaultState"sv);
+        a_actor->NotifyAnimationGraph("SneakStart"sv);
+        if (Settings::GetSingleton()->debugLogging) {
+            logger::info(
+                "[RETRY] {:08X} ({}) still standing, ended idle and re-sent SneakStart (attempt {}).",
+                a_actor->GetFormID(),
+                a_actor->GetDisplayFullName(),
+                attempt);
+        }
+    }
+}
+
 void SneakManager::ReleaseFollower(RE::Character* a_actor)
 {
     // Release anything the mod is still holding, then forget the follower so
@@ -492,6 +540,10 @@ void SneakManager::HandleCharacterUpdate(RE::Character* a_actor, float a_delta)
                 playerWeaponDrawn,
                 suppressWeaponMirror);
         }
+    }
+
+    if (settings->syncSneak && wasInitialized) {
+        RetrySneak(a_actor, desiredSneak && !a_actor->IsSneaking());
     }
 
     if (settings->debugLogging) {

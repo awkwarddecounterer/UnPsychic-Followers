@@ -6,7 +6,7 @@ endif()
 
 project(
     UnPsychicFollowers
-    VERSION 2.3.5
+    VERSION 2.3.6
     LANGUAGES CXX
 )
 
