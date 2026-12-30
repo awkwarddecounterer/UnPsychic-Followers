@@ -25,7 +25,7 @@ public:
     bool debugLogging = false;
 
     std::int32_t minDetectionLevel = 1;
-    float maxViewAngleDegrees = 140.0f;
+    float maxViewAngleDegrees = 180.0f;
     float maxDetectionDistance = 1200.0f;
     float reactionDelaySeconds = 0.35f;
     float updateIntervalSeconds = 0.05f;
