@@ -152,6 +152,13 @@ void DebugLog::Install()
 
     ConnectToOAR();
 
+    // Only hook when asked to, so normal play is unaffected. Changing
+    // bDebugLogging therefore needs a game restart to record animations.
+    if (!Settings::GetSingleton()->debugLogging) {
+        logger::info("Debug logging is off: animation clips are not recorded.");
+        return;
+    }
+
     REL::Relocation<std::uintptr_t> vtbl{ RE::VTABLE_hkbClipGenerator[0] };
     ClipHooks::_activate = vtbl.write_vfunc(0x04, ClipHooks::Activate);
     ClipHooks::_deactivate = vtbl.write_vfunc(0x07, ClipHooks::Deactivate);
