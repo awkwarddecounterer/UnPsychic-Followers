@@ -12,6 +12,7 @@
 #include <memory>
 #include <mutex>
 #include <numbers>
+#include <string>
 #include <thread>
 #include <unordered_map>
 

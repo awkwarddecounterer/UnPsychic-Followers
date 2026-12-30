@@ -26,6 +26,11 @@ private:
         std::chrono::steady_clock::time_point pendingWeaponDrawAt{};
         bool stoppedForInvisibility = false;
         bool forcingSneak = false;
+        std::string lastStatus;
+        std::chrono::steady_clock::time_point mismatchSince{};
+        bool mismatchReported = false;
+        std::chrono::steady_clock::time_point cancelWindowStart{};
+        int cancelCount = 0;
         bool initialized = false;
         std::chrono::steady_clock::time_point lastCheck{};
     };
@@ -34,6 +39,8 @@ private:
 
     void HandleCharacterUpdate(RE::Character* a_actor, float a_delta);
     void ReleaseFollower(RE::Character* a_actor);
+    void LogStatus(RE::Character* a_actor, const std::string& a_status, bool a_stanceMismatch);
+    void CountSneakCancel(RE::Character* a_actor);
     bool ShouldBlockWeaponDraw(RE::Character* a_actor, bool a_draw);
 
     static void CharacterUpdateHook(RE::Character* a_this, float a_delta);

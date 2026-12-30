@@ -1,5 +1,6 @@
 #include "PCH.h"
 
+#include "DebugLog.h"
 #include "Menu.h"
 #include "Settings.h"
 #include "SneakManager.h"
@@ -34,13 +35,17 @@ namespace
         case SKSE::MessagingInterface::kDataLoaded:
             Settings::GetSingleton()->Load();
             SneakManager::InstallHooks();
+            DebugLog::Install();
             Menu::Register();
             logger::info("kDataLoaded: settings loaded, hooks installed, menu registered.");
             break;
         case SKSE::MessagingInterface::kPreLoadGame:
         case SKSE::MessagingInterface::kNewGame:
             SneakManager::GetSingleton()->Reset();
-            logger::info("State reset for load/new game.");
+            DebugLog::Clear();
+            logger::info(
+                "===== {}: state reset =====",
+                a_msg->type == SKSE::MessagingInterface::kNewGame ? "NEW GAME" : "LOADING SAVE");
             break;
         default:
             break;
@@ -51,7 +56,7 @@ namespace
 SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
 {
     InitializeLogging();
-    logger::info("UnPsychic Followers v2.3.4 loading...");
+    logger::info("UnPsychic Followers v2.3.5 loading...");
 
     SKSE::Init(a_skse);
 

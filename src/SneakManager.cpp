@@ -1,5 +1,6 @@
 #include "SneakManager.h"
 
+#include "DebugLog.h"
 #include "Settings.h"
 
 namespace
@@ -150,6 +151,67 @@ bool SneakManager::CanFollowerDetectPlayer(RE::Actor* a_follower, RE::PlayerChar
     return detected;
 }
 
+void SneakManager::LogStatus(RE::Character* a_actor, const std::string& a_status, bool a_stanceMismatch)
+{
+    const auto formID = a_actor->GetFormID();
+    const auto now = std::chrono::steady_clock::now();
+    bool changed = false;
+    bool stuck = false;
+    {
+        std::scoped_lock lock(_mutex);
+        auto& st = _states[formID];
+        if (st.lastStatus != a_status) {
+            st.lastStatus = a_status;
+            changed = true;
+        }
+        if (!a_stanceMismatch) {
+            st.mismatchSince = {};
+            st.mismatchReported = false;
+        } else if (st.mismatchSince == std::chrono::steady_clock::time_point{}) {
+            st.mismatchSince = now;
+        } else if (!st.mismatchReported && now - st.mismatchSince >= std::chrono::seconds(3)) {
+            st.mismatchReported = true;
+            stuck = true;
+        }
+    }
+
+    if (changed) {
+        logger::info("[STATE] {:08X} ({}) {}", formID, a_actor->GetDisplayFullName(), a_status);
+        logger::info("[ANIM] {:08X} {}", formID, DebugLog::ActiveClips(formID));
+    }
+    if (stuck) {
+        logger::warn("{:08X} ({}) has not matched the wanted stance for 3 s: {}", formID,
+            a_actor->GetDisplayFullName(), a_status);
+        logger::warn("[ANIM] {:08X} {}", formID, DebugLog::ActiveClips(formID));
+    }
+}
+
+// Repeated cancelling means something keeps putting the follower back into sneak.
+// Reported even without debug logging, at most once per 5 seconds.
+void SneakManager::CountSneakCancel(RE::Character* a_actor)
+{
+    const auto formID = a_actor->GetFormID();
+    const auto now = std::chrono::steady_clock::now();
+    bool report = false;
+    {
+        std::scoped_lock lock(_mutex);
+        auto& st = _states[formID];
+        if (now - st.cancelWindowStart >= std::chrono::seconds(5)) {
+            st.cancelWindowStart = now;
+            st.cancelCount = 0;
+        }
+        report = ++st.cancelCount == 20;
+    }
+
+    if (report) {
+        logger::warn(
+            "{:08X} ({}) had sneak cancelled 20 times within 5 s. Something else may be forcing it.",
+            formID,
+            a_actor->GetDisplayFullName());
+        logger::warn("[ANIM] {:08X} {}", formID, DebugLog::ActiveClips(formID));
+    }
+}
+
 void SneakManager::ReleaseFollower(RE::Character* a_actor)
 {
     // Release anything the mod is still holding, then forget the follower so
@@ -165,6 +227,20 @@ void SneakManager::ReleaseFollower(RE::Character* a_actor)
         shouldRestoreMove = it->second.stoppedForInvisibility;
         shouldReleaseSneak = it->second.forcingSneak;
         _states.erase(it);
+    }
+
+    if (Settings::GetSingleton()->debugLogging) {
+        logger::info(
+            "[RELEASE] {:08X} ({}) enabled={} teammate={} dead={} disabled={} loaded={} releaseSneak={} releaseMovement={}",
+            a_actor->GetFormID(),
+            a_actor->GetDisplayFullName(),
+            Settings::GetSingleton()->enabled,
+            a_actor->IsPlayerTeammate(),
+            a_actor->IsDead(),
+            a_actor->IsDisabled(),
+            a_actor->Is3DLoaded(),
+            shouldReleaseSneak,
+            shouldRestoreMove);
     }
 
     if (shouldReleaseSneak) {
@@ -207,6 +283,7 @@ void SneakManager::HandleCharacterUpdate(RE::Character* a_actor, float a_delta)
     }
 
     const auto formID = a_actor->GetFormID();
+    DebugLog::Watch(formID);
     auto* player = RE::PlayerCharacter::GetSingleton();
     if (!player || a_actor == player || !player->Is3DLoaded()) {
         _origUpdate(a_actor, a_delta);
@@ -342,6 +419,7 @@ void SneakManager::HandleCharacterUpdate(RE::Character* a_actor, float a_delta)
             state->actorState1.sneaking = 0;
         }
         a_actor->NotifyAnimationGraph("SneakStop"sv);
+        CountSneakCancel(a_actor);
     }
 
     if (settings->disableHeadtrackingWhenInvisible && playerInvisible && !inCombat) {
@@ -414,6 +492,19 @@ void SneakManager::HandleCharacterUpdate(RE::Character* a_actor, float a_delta)
                 playerWeaponDrawn,
                 suppressWeaponMirror);
         }
+    }
+
+    if (settings->debugLogging) {
+        const bool sneaking = a_actor->IsSneaking();
+        const bool drawn = a_actor->AsActorState() && a_actor->AsActorState()->IsWeaponDrawn();
+        const auto status = fmt::format(
+            "wantSneak={} isSneak={} wantDrawn={} isDrawn={} forceSneak={} teammateHidden={} movementBlocked={} "
+            "playerSneak={} playerDrawn={} playerInvisible={} combat={}",
+            desiredSneak, sneaking, desiredWeaponDrawn, drawn, forceKeepSneaking, suppressTeammateMirror,
+            shouldStopFollowing, playerSneaking, playerWeaponDrawn, playerInvisible, inCombat);
+        const bool mismatch = wasInitialized && ((settings->syncSneak && desiredSneak != sneaking) ||
+                                                    (settings->syncWeaponDraw && desiredWeaponDrawn != drawn));
+        LogStatus(a_actor, status, mismatch);
     }
 }
 

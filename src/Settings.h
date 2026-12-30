@@ -8,6 +8,9 @@ public:
     void Load();
     void Save() const;
 
+    // Writes every setting to the log, skipping repeats. Logged even without debug logging.
+    void Log(const char* a_reason) const;
+
     bool enabled = true;
     bool syncSneak = true;
     bool syncWeaponDraw = true;

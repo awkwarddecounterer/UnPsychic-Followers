@@ -18,6 +18,10 @@ Built with **CommonLibSSE-NG** so a single compiled DLL works across **all SKSE-
   6. `Followers stay put while you're invisible`
   7. `Delay follower reactions` (slider: 0.0 to 2.0 seconds)
 
+## Reporting a bug
+
+Set `bDebugLogging = true` in `UnPsychicFollowers.ini`, start the game, reproduce the problem, then attach `Documents/My Games/Skyrim Special Edition/SKSE/UnPsychicFollowers.log`. Turn it off afterwards, as the log grows quickly.
+
 ## Requirements
 
 - **SKSE64** matching your game version

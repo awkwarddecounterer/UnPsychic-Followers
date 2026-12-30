@@ -19,6 +19,7 @@ void Settings::Load()
     const SI_Error rc = ini.LoadFile(kIniPath);
     if (rc < 0) {
         logger::warn("Could not load '{}', using default settings.", kIniPath);
+        Log("defaults");
         return;
     }
 
@@ -48,24 +49,32 @@ void Settings::Load()
         std::max(100.0, ini.GetDoubleValue("Detection", "fMaxDetectionDistance", maxDetectionDistance)));
     syncOnCombat = ini.GetBoolValue("Detection", "bSyncOnCombat", syncOnCombat);
 
-    logger::info(
-        "Loaded settings: enabled={}, syncSneak={}, syncWeaponDraw={}, respectInvisibility={}, useEngineDetection={}, minDetectionLevel={}, requireLOS={}, requireViewCone={}, maxViewAngle={}, maxDist={}, interval={}, debug={}",
-        enabled,
-        syncSneak,
-        syncWeaponDraw,
-        respectInvisibility,
-        useEngineDetection,
-        minDetectionLevel,
-        requireLineOfSight,
-        requireViewCone,
-        maxViewAngleDegrees,
-        maxDetectionDistance,
-        updateIntervalSeconds,
-        debugLogging);
+    Log("loaded");
+}
+
+void Settings::Log(const char* a_reason) const
+{
+    const auto text = fmt::format(
+        "enabled={} syncSneak={} syncWeaponDraw={} respectInvisibility={} disableHeadtracking={} "
+        "stopFollowing={} reactionDelay={} delaySeconds={:.2f} syncOnCombat={} useEngineDetection={} "
+        "minDetectionLevel={} requireLOS={} requireViewCone={} viewAngle={:.0f} maxDistance={:.0f} "
+        "interval={:.2f} debug={}",
+        enabled, syncSneak, syncWeaponDraw, respectInvisibility, disableHeadtrackingWhenInvisible,
+        stopFollowingWhenInvisible, enableReactionDelay, reactionDelaySeconds, syncOnCombat, useEngineDetection,
+        minDetectionLevel, requireLineOfSight, requireViewCone, maxViewAngleDegrees, maxDetectionDistance,
+        updateIntervalSeconds, debugLogging);
+
+    static std::string last;
+    if (text != last) {
+        last = text;
+        logger::info("Settings ({}): {}", a_reason, text);
+    }
 }
 
 void Settings::Save() const
 {
+    Log("changed in menu");
+
     CSimpleIniA ini;
     ini.SetUnicode();
 

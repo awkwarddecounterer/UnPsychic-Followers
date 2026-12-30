@@ -6,7 +6,7 @@ endif()
 
 project(
     UnPsychicFollowers
-    VERSION 2.3.4
+    VERSION 2.3.5
     LANGUAGES CXX
 )
 
@@ -20,6 +20,7 @@ find_package(SimpleIni CONFIG REQUIRED)
 
 set(HEADERS
     src/PCH.h
+    src/DebugLog.h
     src/Menu.h
     src/SKSEMenuFramework.h
     src/Settings.h
@@ -28,6 +29,7 @@ set(HEADERS
 
 set(SOURCES
     src/PCH.cpp
+    src/DebugLog.cpp
     src/Menu.cpp
     src/Settings.cpp
     src/SneakManager.cpp
