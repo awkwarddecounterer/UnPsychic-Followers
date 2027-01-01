@@ -44,6 +44,22 @@ void __stdcall Menu::Render()
         changed = true;
     }
 
+    ImGuiMCP::BeginDisabled(!settings->enableReactionDelay);
+    changed |= ImGuiMCP::Checkbox("Followers react according to their personality", &settings->personalityDelay);
+
+    ImGuiMCP::BeginDisabled(!settings->personalityDelay);
+    const auto strengthSlider = [&changed](const char* a_label, float& a_value) {
+        float percent = a_value * 100.0f;
+        if (ImGuiMCP::SliderFloat(a_label, &percent, 0.0f, 100.0f, "%.0f%%")) {
+            a_value = std::clamp(std::round(percent / 5.0f) * 0.05f, 0.0f, 1.0f);
+            changed = true;
+        }
+    };
+    strengthSlider("Confidence strength (draw/sheathe)", settings->confidenceStrength);
+    strengthSlider("Morality strength (sneak/stand)", settings->moralityStrength);
+    ImGuiMCP::EndDisabled();
+    ImGuiMCP::EndDisabled();
+
     ImGuiMCP::EndDisabled();
 
     if (changed) {

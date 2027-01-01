@@ -43,6 +43,11 @@ void Settings::Load()
     enableReactionDelay = ini.GetBoolValue("General", "bEnableReactionDelay", enableReactionDelay);
     reactionDelaySeconds = static_cast<float>(
         std::clamp(ini.GetDoubleValue("General", "fReactionDelaySeconds", reactionDelaySeconds), 0.0, 2.0));
+    personalityDelay = ini.GetBoolValue("General", "bPersonalityDelay", personalityDelay);
+    confidenceStrength = static_cast<float>(
+        std::clamp(ini.GetDoubleValue("General", "fConfidenceStrength", confidenceStrength), 0.0, 1.0));
+    moralityStrength = static_cast<float>(
+        std::clamp(ini.GetDoubleValue("General", "fMoralityStrength", moralityStrength), 0.0, 1.0));
     maxViewAngleDegrees = static_cast<float>(
         std::clamp(ini.GetDoubleValue("Detection", "fMaxViewAngleDegrees", maxViewAngleDegrees), 10.0, 360.0));
     maxDetectionDistance = static_cast<float>(
@@ -58,11 +63,11 @@ void Settings::Log(const char* a_reason) const
         "enabled={} syncSneak={} syncWeaponDraw={} respectInvisibility={} disableHeadtracking={} "
         "stopFollowing={} reactionDelay={} delaySeconds={:.2f} syncOnCombat={} useEngineDetection={} "
         "minDetectionLevel={} requireLOS={} requireViewCone={} viewAngle={:.0f} maxDistance={:.0f} "
-        "interval={:.2f} debug={}",
+        "interval={:.2f} debug={} personalityDelay={} confidenceStrength={:.2f} moralityStrength={:.2f}",
         enabled, syncSneak, syncWeaponDraw, respectInvisibility, disableHeadtrackingWhenInvisible,
         stopFollowingWhenInvisible, enableReactionDelay, reactionDelaySeconds, syncOnCombat, useEngineDetection,
         minDetectionLevel, requireLineOfSight, requireViewCone, maxViewAngleDegrees, maxDetectionDistance,
-        updateIntervalSeconds, debugLogging);
+        updateIntervalSeconds, debugLogging, personalityDelay, confidenceStrength, moralityStrength);
 
     static std::string last;
     if (text != last) {
@@ -86,6 +91,9 @@ void Settings::Save() const
     ini.SetBoolValue("General", "bSyncWeaponDraw", syncWeaponDraw);
     ini.SetBoolValue("General", "bEnableReactionDelay", enableReactionDelay);
     ini.SetDoubleValue("General", "fReactionDelaySeconds", reactionDelaySeconds);
+    ini.SetBoolValue("General", "bPersonalityDelay", personalityDelay);
+    ini.SetDoubleValue("General", "fConfidenceStrength", confidenceStrength);
+    ini.SetDoubleValue("General", "fMoralityStrength", moralityStrength);
     ini.SetBoolValue("General", "bDebugLogging", debugLogging);
     ini.SetDoubleValue("General", "fUpdateIntervalSeconds", updateIntervalSeconds);
 

@@ -9,7 +9,7 @@ Built with **CommonLibSSE-NG** so a single compiled DLL works across **all SKSE-
 - **Followers must see you to copy sneaking** — via `Character::Update` vtable hook (`0x0AD`), keeping sneaking followers crouched (`forceSneak`) and standing followers standing (`ScopedTeammateSuppress` only during `Character::Update`).
 - **Followers must see you to draw or sheathe** — via `DrawWeaponMagicHands` vtable hook (`0x0A6`), blocking psychic weapon draw/sheathe calls while undetected and syncing as soon as the follower sees you.
 - **Invisibility Support** — treats the player as undetected while `kInvisibility > 0` from any source (spells, potions, perks, powers, enchantments, scripts).
-- **SKSE Menu Framework (SMF) Menu** — optional in-game settings panel under **UnPsychic Followers → Settings** with 7 persistent toggles and a delay slider:
+- **SKSE Menu Framework (SMF) Menu** — optional in-game settings panel under **UnPsychic Followers → Settings** with 8 persistent toggles and 3 sliders:
   1. `Enable Mod`
   2. `Followers must see you to copy sneaking`
   3. `Followers must see you to draw or sheathe`
@@ -17,6 +17,7 @@ Built with **CommonLibSSE-NG** so a single compiled DLL works across **all SKSE-
   5. `Followers don't look at you while invisible (disable headtracking)`
   6. `Followers stay put while you're invisible`
   7. `Delay follower reactions` (slider: 0.0 to 2.0 seconds)
+  8. `Followers react according to their personality` (sliders: `Confidence strength` for drawing, `Morality strength` for sneaking)
 
 ## Reporting a bug
 

@@ -5,6 +5,41 @@
 
 namespace
 {
+    // speed: -1 is the quickest follower, +1 the slowest. The result never drops
+    // below 0.2 s or exceeds a_maxSeconds unless the base delay already does.
+    [[nodiscard]] std::chrono::milliseconds ScaleDelay(float a_speed, float a_strength, float a_maxSeconds)
+    {
+        const float base = Settings::GetSingleton()->reactionDelaySeconds;
+        const float multiplier = 1.0f + a_strength * a_speed * (a_speed < 0.0f ? 0.75f : 0.5f);
+        const float seconds =
+            std::clamp(base * multiplier, std::min(base, 0.2f), std::max(base, a_maxSeconds));
+        return std::chrono::milliseconds(std::lround(seconds * 1000.0f));
+    }
+
+    // Confidence: 0 Cowardly .. 4 Foolhardy. Bolder followers draw sooner.
+    [[nodiscard]] std::chrono::milliseconds DrawDelay(RE::Actor* a_actor)
+    {
+        const auto* settings = Settings::GetSingleton();
+        auto* values = a_actor->AsActorValueOwner();
+        if (!settings->personalityDelay || !values) {
+            return ScaleDelay(0.0f, 0.0f, 0.0f);
+        }
+        const float confidence = std::clamp(values->GetActorValue(RE::ActorValue::kConfidence), 0.0f, 4.0f);
+        return ScaleDelay((2.0f - confidence) / 2.0f, settings->confidenceStrength, 1.5f);
+    }
+
+    // Morality: 0 Any crime .. 3 No crime. Less scrupulous followers sneak sooner.
+    [[nodiscard]] std::chrono::milliseconds SneakDelay(RE::Actor* a_actor)
+    {
+        const auto* settings = Settings::GetSingleton();
+        auto* values = a_actor->AsActorValueOwner();
+        if (!settings->personalityDelay || !values) {
+            return ScaleDelay(0.0f, 0.0f, 0.0f);
+        }
+        const float morality = std::clamp(values->GetActorValue(RE::ActorValue::kMorality), 0.0f, 3.0f);
+        return ScaleDelay((morality - 1.5f) / 1.5f, settings->moralityStrength, 0.8f);
+    }
+
     [[nodiscard]] bool IsWithinViewCone(
         const RE::Actor* a_observer,
         const RE::Actor* a_target,
@@ -371,8 +406,8 @@ void SneakManager::HandleCharacterUpdate(RE::Character* a_actor, float a_delta)
         const bool inCombat = settings->syncOnCombat && a_actor->IsInCombat();
         const bool useDelay =
             settings->enableReactionDelay && settings->reactionDelaySeconds > 0.0f && !inCombat;
-        const auto delayDuration = std::chrono::milliseconds(
-            static_cast<std::int64_t>(std::lround(settings->reactionDelaySeconds * 1000.0f)));
+        const auto sneakDelay = SneakDelay(a_actor);
+        const auto drawDelay = DrawDelay(a_actor);
 
         std::scoped_lock lock(_mutex);
         auto& st = _states[formID];
@@ -389,7 +424,7 @@ void SneakManager::HandleCharacterUpdate(RE::Character* a_actor, float a_delta)
                     if (!st.hasPendingSneak || st.pendingSneak != playerSneaking) {
                         st.hasPendingSneak = true;
                         st.pendingSneak = playerSneaking;
-                        st.pendingSneakAt = now + delayDuration;
+                        st.pendingSneakAt = now + sneakDelay;
                     } else if (now >= st.pendingSneakAt) {
                         st.desiredSneak = st.pendingSneak;
                         st.hasPendingSneak = false;
@@ -402,7 +437,7 @@ void SneakManager::HandleCharacterUpdate(RE::Character* a_actor, float a_delta)
                     if (!st.hasPendingWeaponDraw || st.pendingWeaponDraw != playerWeaponDrawn) {
                         st.hasPendingWeaponDraw = true;
                         st.pendingWeaponDraw = playerWeaponDrawn;
-                        st.pendingWeaponDrawAt = now + delayDuration;
+                        st.pendingWeaponDrawAt = now + drawDelay;
                     } else if (now >= st.pendingWeaponDrawAt) {
                         st.desiredWeaponDrawn = st.pendingWeaponDraw;
                         st.hasPendingWeaponDraw = false;
@@ -556,7 +591,13 @@ void SneakManager::HandleCharacterUpdate(RE::Character* a_actor, float a_delta)
             shouldStopFollowing, playerSneaking, playerWeaponDrawn, playerInvisible, inCombat);
         const bool mismatch = wasInitialized && ((settings->syncSneak && desiredSneak != sneaking) ||
                                                     (settings->syncWeaponDraw && desiredWeaponDrawn != drawn));
-        LogStatus(a_actor, status, mismatch);
+        auto* values = a_actor->AsActorValueOwner();
+        const auto personality = fmt::format(
+            " confidence={:.0f} morality={:.0f} sneakDelayMs={} drawDelayMs={}",
+            values ? values->GetActorValue(RE::ActorValue::kConfidence) : -1.0f,
+            values ? values->GetActorValue(RE::ActorValue::kMorality) : -1.0f,
+            SneakDelay(a_actor).count(), DrawDelay(a_actor).count());
+        LogStatus(a_actor, status + personality, mismatch);
     }
 }
 
@@ -580,8 +621,7 @@ bool SneakManager::ShouldBlockWeaponDraw(RE::Character* a_actor, bool a_draw)
     const bool detected = CanFollowerDetectPlayer(a_actor, player);
     const bool useDelay = settings->enableReactionDelay && settings->reactionDelaySeconds > 0.0f;
     const auto now = std::chrono::steady_clock::now();
-    const auto delayDuration = std::chrono::milliseconds(
-        static_cast<std::int64_t>(std::lround(settings->reactionDelaySeconds * 1000.0f)));
+    const auto delayDuration = DrawDelay(a_actor);
     const auto formID = a_actor->GetFormID();
     const bool followerWeaponDrawn = a_actor->AsActorState() ? a_actor->AsActorState()->IsWeaponDrawn() : false;
 
