@@ -6,7 +6,7 @@ endif()
 
 project(
     UnPsychicFollowers
-    VERSION 2.3.8
+    VERSION 2.3.9
     LANGUAGES CXX
 )
 
@@ -14,7 +14,9 @@ set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-find_package(CommonLibSSE CONFIG REQUIRED)
+# CommonLibSSE NG is built from the pinned submodule: one DLL for SE, AE (including 1.7) and VR.
+set(BUILD_TESTS OFF CACHE BOOL "" FORCE)
+add_subdirectory(extern/CommonLibSSE-NG EXCLUDE_FROM_ALL)
 find_package(spdlog CONFIG REQUIRED)
 find_package(SimpleIni CONFIG REQUIRED)
 

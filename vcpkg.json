@@ -1,9 +1,18 @@
 {
   "name": "follower-sneak-detection",
-  "version": "2.3.8",
+  "version": "2.3.9",
   "dependencies": [
-    "commonlibsse-ng",
-    "spdlog",
+    "directxmath",
+    "directxtk",
+    "rapidcsv",
+    {
+      "name": "spdlog",
+      "default-features": false,
+      "features": [
+        "wchar"
+      ]
+    },
+    "xbyak",
     "simpleini"
   ]
 }
