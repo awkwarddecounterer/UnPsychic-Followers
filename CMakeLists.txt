@@ -17,6 +17,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # CommonLibSSE NG is built from the pinned submodule: one DLL for SE, AE (including 1.7) and VR.
 set(BUILD_TESTS OFF CACHE BOOL "" FORCE)
 add_subdirectory(extern/CommonLibSSE-NG EXCLUDE_FROM_ALL)
+include(extern/CommonLibSSE-NG/cmake/CommonLibSSE.cmake)  # add_commonlibsse_plugin()
 find_package(spdlog CONFIG REQUIRED)
 find_package(SimpleIni CONFIG REQUIRED)
 
