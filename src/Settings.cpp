@@ -54,7 +54,7 @@ void Settings::Load()
 
 void Settings::Log(const char* a_reason) const
 {
-    const auto text = fmt::format(
+    const auto text = std::format(
         "enabled={} syncSneak={} syncWeaponDraw={} respectInvisibility={} disableHeadtracking={} "
         "stopFollowing={} reactionDelay={} delaySeconds={:.2f} syncOnCombat={} useEngineDetection={} "
         "minDetectionLevel={} requireLOS={} requireViewCone={} viewAngle={:.0f} maxDistance={:.0f} "

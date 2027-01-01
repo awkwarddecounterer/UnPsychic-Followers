@@ -554,7 +554,7 @@ void SneakManager::HandleCharacterUpdate(RE::Character* a_actor, float a_delta)
     if (settings->debugLogging) {
         const bool sneaking = a_actor->IsSneaking();
         const bool drawn = a_actor->AsActorState() && a_actor->AsActorState()->IsWeaponDrawn();
-        const auto status = fmt::format(
+        const auto status = std::format(
             "wantSneak={} isSneak={} wantDrawn={} isDrawn={} forceSneak={} teammateHidden={} movementBlocked={} "
             "playerSneak={} playerDrawn={} playerInvisible={} combat={}",
             desiredSneak, sneaking, desiredWeaponDrawn, drawn, forceKeepSneaking, suppressTeammateMirror,
