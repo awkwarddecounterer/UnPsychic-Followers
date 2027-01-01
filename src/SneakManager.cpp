@@ -80,9 +80,14 @@ SneakManager* SneakManager::GetSingleton()
 void SneakManager::InstallHooks()
 {
     REL::Relocation<std::uintptr_t> vtbl{ RE::VTABLE_Character[0] };
-    _origUpdate = vtbl.write_vfunc(0x0AD, CharacterUpdateHook);
-    _origDrawWeaponMagicHands = vtbl.write_vfunc(0x0A6, DrawWeaponMagicHandsHook);
-    logger::info("Installed Character hooks: Update (0x0AD), DrawWeaponMagicHands (0x0A6).");
+    // VR has two extra virtual functions ahead of these, so its slots are 2 higher.
+    const bool isVR = REL::Module::IsVR();
+    const std::size_t updateIndex = isVR ? 0x0AF : 0x0AD;
+    const std::size_t drawIndex = isVR ? 0x0A8 : 0x0A6;
+    _origUpdate = vtbl.write_vfunc(updateIndex, CharacterUpdateHook);
+    _origDrawWeaponMagicHands = vtbl.write_vfunc(drawIndex, DrawWeaponMagicHandsHook);
+    logger::info("Installed Character hooks (VR={}): Update ({:#x}), DrawWeaponMagicHands ({:#x}).", isVR,
+        updateIndex, drawIndex);
 }
 
 void SneakManager::Reset()
